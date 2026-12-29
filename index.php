@@ -1,0 +1,289 @@
+<?php
+declare(strict_types=1);
+
+require_once __DIR__ . '/app/bootstrap.php';
+
+use App\Controllers\AdminAuthController;
+use App\Controllers\AdminBatchController;
+use App\Controllers\AdminCardController;
+use App\Controllers\AdminDashboardController;
+use App\Controllers\AdminSettingsController;
+use App\Controllers\OwnerController;
+use App\Controllers\RedirectController;
+use App\Core\Config;
+use App\Core\Database;
+use App\Core\Logger;
+use App\Core\PlacesService;
+use App\Core\Response;
+use App\Core\Security;
+use App\Core\Session;
+
+// Normalisasi path request relatif terhadap basePath (aman untuk subfolder berspasi)
+$rawUri = (string) ($_SERVER['REQUEST_URI'] ?? '/');
+$parsedPath = (string) (parse_url($rawUri, PHP_URL_PATH) ?? '/');
+$decodedPath = rawurldecode($parsedPath);
+
+$basePath = Config::basePath();
+if ($basePath !== '' && strpos($decodedPath, $basePath) === 0) {
+    $route = substr($decodedPath, strlen($basePath));
+} else {
+    $route = $decodedPath;
+}
+
+$route = '/' . trim($route, '/');
+$method = strtoupper((string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+
+try {
+    // ---- Health Check (stateless, tanpa session, aman untuk uptime monitor) ----
+    if ($route === '/health') {
+        $dbOk = Database::ping();
+        $logsWritable = is_dir(APP_ROOT . '/logs') && is_writable(APP_ROOT . '/logs');
+        $healthy = $dbOk && $logsWritable;
+        Response::json([
+            'status' => $healthy ? 'ok' : 'degraded',
+            'db' => $dbOk ? 'up' : 'down',
+            'logs' => $logsWritable ? 'writable' : 'readonly',
+            'time' => date('c'),
+        ], $healthy ? 200 : 503);
+    }
+
+    // ---- Redirect Engine (/r/{code}) & Mini Hub Links (stateless, hot-path, zero session) ----
+    if (preg_match('#^/r/([A-Za-z0-9]+)/link/(\d+)$#', $route, $m)) {
+        (new RedirectController())->openHubLink($m[1], (int) $m[2]);
+        exit;
+    }
+
+    if (preg_match('#^/r/([A-Za-z0-9]+)$#', $route, $m)) {
+        (new RedirectController())->handle($m[1]);
+        exit;
+    }
+
+    // Root → arahkan langsung ke Panel Admin
+    if ($route === '/') {
+        Response::redirect('/admin');
+    }
+
+    // ---- Mulai sesi hanya untuk rute terproteksi / interaktif ----
+    Session::start();
+
+    // ---- Proxy API Google Places (terproteksi auth + Same-Origin + CSRF + anti-boros) ----
+    if ($route === '/api/places-search' || $route === '/api/places-search.php') {
+        require __DIR__ . '/api/places-search.php';
+        exit;
+    }
+
+    // ---- Auth Admin ----
+    if ($route === '/admin/login') {
+        $ctrl = new AdminAuthController();
+        if ($method === 'POST') {
+            $ctrl->login();
+        }
+        $ctrl->showLogin();
+        exit;
+    }
+    if ($route === '/admin/logout' && $method === 'POST') {
+        (new AdminAuthController())->logout();
+        exit;
+    }
+
+    // ---- Area Admin (wajib login) ----
+    if ($route === '/admin' || strpos($route, '/admin/') === 0) {
+        if (!Session::isAdmin()) {
+            Response::redirect('/admin/login');
+        }
+
+        // Pembersihan ringan data kedaluwarsa (probabilitas ~2% di dashboard admin)
+        if ($route === '/admin' && random_int(1, 50) === 1) {
+            Database::pruneExpired();
+        }
+
+        if ($route === '/admin') {
+            (new AdminDashboardController())->index();
+            exit;
+        }
+
+        // Batches / Stok & Export CSV & Print Sheet QR
+        if ($route === '/admin/batches') {
+            (new AdminBatchController())->index();
+            exit;
+        }
+        if ($route === '/admin/batches/create' && $method === 'POST') {
+            (new AdminBatchController())->create();
+            exit;
+        }
+        if ($route === '/admin/batches/export-csv') {
+            (new AdminBatchController())->exportCsv();
+            exit;
+        }
+        if ($route === '/admin/batches/print') {
+            (new AdminBatchController())->printSheet();
+            exit;
+        }
+        if ($route === '/admin/batches/clear-pins' && $method === 'POST') {
+            (new AdminBatchController())->clearTempPins();
+            exit;
+        }
+
+        // Cards (door-to-door 1-by-1 & detail)
+        if ($route === '/admin/cards') {
+            (new AdminCardController())->index();
+            exit;
+        }
+        if ($route === '/admin/cards/create') {
+            $ctrl = new AdminCardController();
+            if ($method === 'POST') {
+                $ctrl->store();
+            }
+            $ctrl->create();
+            exit;
+        }
+        if ($route === '/admin/cards/view') {
+            (new AdminCardController())->show();
+            exit;
+        }
+        if ($route === '/admin/cards/edit') {
+            $ctrl = new AdminCardController();
+            if ($method === 'POST') {
+                $ctrl->update();
+            }
+            $ctrl->edit();
+            exit;
+        }
+        if ($route === '/admin/cards/toggle-status' && $method === 'POST') {
+            (new AdminCardController())->toggleStatus();
+            exit;
+        }
+        if ($route === '/admin/cards/reset' && $method === 'POST') {
+            (new AdminCardController())->reset();
+            exit;
+        }
+        if ($route === '/admin/cards/qr') {
+            (new AdminCardController())->qrSvg();
+            exit;
+        }
+        if ($route === '/admin/cards/print') {
+            (new AdminCardController())->printSingle();
+            exit;
+        }
+        if ($route === '/admin/cards/links/add' && $method === 'POST') {
+            (new AdminCardController())->addLink();
+            exit;
+        }
+        if ($route === '/admin/cards/links/toggle' && $method === 'POST') {
+            (new AdminCardController())->toggleLink();
+            exit;
+        }
+        if ($route === '/admin/cards/links/delete' && $method === 'POST') {
+            (new AdminCardController())->deleteLink();
+            exit;
+        }
+        if ($route === '/admin/cards/owner-password' && $method === 'POST') {
+            (new AdminCardController())->setOwnerPassword();
+            exit;
+        }
+
+        // Settings & Integrasi
+        if ($route === '/admin/settings') {
+            (new AdminSettingsController())->index();
+            exit;
+        }
+        if ($route === '/admin/settings/clear-cache' && $method === 'POST') {
+            (new AdminSettingsController())->clearCache();
+            exit;
+        }
+        if ($route === '/admin/settings/password' && $method === 'POST') {
+            (new AdminSettingsController())->changePassword();
+            exit;
+        }
+        if ($route === '/admin/settings/admins' && $method === 'POST') {
+            (new AdminSettingsController())->createAdmin();
+            exit;
+        }
+        if ($route === '/admin/settings/test-places' && $method === 'POST') {
+            if (!Security::verifyCsrf()) {
+                Response::json(['ok' => false, 'message' => 'CSRF token tidak valid.'], 403);
+            }
+            $q = (string) ($_POST['q'] ?? '');
+            Response::json(PlacesService::autocomplete($q, (string) ($_POST['session_token'] ?? '')));
+        }
+    }
+
+    // ---- Portal Pemilik Toko (/manage) — terpisah penuh dari /admin ----
+    if ($route === '/manage/login') {
+        $ctrl = new OwnerController();
+        if ($method === 'POST') {
+            $ctrl->login();
+        }
+        $ctrl->showLogin();
+        exit;
+    }
+    if ($route === '/manage/logout' && $method === 'POST') {
+        (new OwnerController())->logout();
+        exit;
+    }
+    if ($route === '/manage' || strpos($route, '/manage/') === 0) {
+        $ctrl = new OwnerController();
+        if ($route === '/manage') {
+            $ctrl->dashboard();
+            exit;
+        }
+        if ($route === '/manage/settings' && $method === 'POST') {
+            $ctrl->updateSettings();
+            exit;
+        }
+        if ($route === '/manage/links/add' && $method === 'POST') {
+            $ctrl->addLink();
+            exit;
+        }
+        if ($route === '/manage/links/toggle' && $method === 'POST') {
+            $ctrl->toggleLink();
+            exit;
+        }
+        if ($route === '/manage/links/delete' && $method === 'POST') {
+            $ctrl->deleteLink();
+            exit;
+        }
+        if ($route === '/manage/password' && $method === 'POST') {
+            $ctrl->changePassword();
+            exit;
+        }
+    }
+
+    if (preg_match('#^/activate/([A-Za-z0-9]+)$#', $route, $m)) {
+        http_response_code(503);
+        Response::view('public/status', [
+            'title' => 'Aktivasi Mandiri',
+            'heading' => 'Aktivasi Melalui Admin',
+            'kind' => 'unclaimed',
+            'code' => strtoupper($m[1]),
+            'message' => 'Aktivasi kartu saat ini dilakukan langsung oleh admin.',
+        ], null);
+        exit;
+    }
+
+    // 404
+    http_response_code(404);
+    Response::view('public/status', [
+        'title' => 'Halaman Tidak Ditemukan',
+        'heading' => 'Halaman Tidak Ditemukan',
+        'kind' => 'not_found',
+        'code' => '',
+        'message' => 'Alamat yang Anda buka tidak tersedia di sistem ini.',
+    ], null);
+} catch (\Throwable $e) {
+    Logger::error('Unhandled exception', [
+        'route' => $route,
+        'type' => get_class($e),
+        'msg' => $e->getMessage(),
+    ]);
+    http_response_code(500);
+    Response::view('public/status', [
+        'title' => 'Kendala Sistem',
+        'heading' => 'Gangguan Sementara',
+        'kind' => 'error',
+        'code' => 'REF-' . Logger::requestId(),
+        'message' => Config::isDebug()
+            ? $e->getMessage()
+            : 'Terjadi gangguan teknis sementara. Silakan coba lagi beberapa saat lagi.',
+    ], null);
+}

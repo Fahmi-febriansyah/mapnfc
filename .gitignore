@@ -1,0 +1,16 @@
+# Sensitive config & logs
+.env
+.env.*
+!.env.example
+logs/*.log
+logs/*.log.*
+!logs/.gitkeep
+database/.migrated
+
+# Local / OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.tmp
+*.bak

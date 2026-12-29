@@ -1,0 +1,481 @@
+/* =====================================================================
+   TapReview — Modular Forest & Lime Review Hub (Mobile-First Universal)
+   Locked theme chosen by user. Single mobile column even on desktop.
+   ===================================================================== */
+:root {
+  --page-bg: #eef1ec;
+  --surface: #ffffff;
+  --surface-border: #dde3da;
+  --surface-divider: #eaeedf;
+
+  --hero-bg: #13342a;
+  --hero-bg-soft: #1d4a3c;
+  --hero-ring: rgba(190, 240, 125, 0.14);
+  --hero-ink: #ffffff;
+  --hero-muted: rgba(255, 255, 255, 0.78);
+
+  --lime: #bff075;
+  --lime-hover: #b0e85c;
+  --lime-soft: #edf7df;
+  --lime-ink: #13342a;
+
+  --ink: #13221c;
+  --ink-secondary: #53615b;
+  --ink-muted: #76837d;
+  --star: #285d41;
+
+  --radius-hero: 24px;
+  --radius-card: 20px;
+  --radius-btn: 14px;
+  --shadow-card: 0 1px 2px rgba(19, 34, 28, 0.04), 0 8px 24px -16px rgba(19, 34, 28, 0.14);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--page-bg);
+  color: var(--ink);
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.hub-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 20px 16px 32px;
+}
+
+.hub-shell.centered {
+  justify-content: center;
+}
+
+.hub-stack {
+  width: 100%;
+  max-width: 410px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---- 1. Hero Store Card (Universal, Dynamic) ---- */
+.hero-card {
+  position: relative;
+  background: var(--hero-bg);
+  color: var(--hero-ink);
+  border-radius: var(--radius-hero);
+  padding: 22px 22px 24px;
+  overflow: hidden;
+  box-shadow: 0 16px 36px -22px rgba(19, 52, 42, 0.55);
+}
+
+/* Subtle geometric arcs — universal, NOT coffee/food specific */
+.hero-arcs {
+  position: absolute;
+  right: -36px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 196px;
+  height: 196px;
+  pointer-events: none;
+  opacity: 0.9;
+}
+
+.hero-inner {
+  position: relative;
+  z-index: 1;
+}
+
+.hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.hero-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: var(--hero-bg-soft);
+  color: var(--lime);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.hero-pill svg { width: 13px; height: 13px; }
+
+.hero-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  color: var(--lime);
+  font-size: 19px;
+  font-weight: 800;
+}
+.hero-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.hero-title {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: var(--hero-ink);
+  max-width: 82%;
+  word-break: break-word;
+}
+.hero-title .hero-dot {
+  color: var(--lime);
+}
+
+.hero-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 16px;
+}
+.hero-meta-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.42;
+  color: var(--hero-muted);
+}
+.hero-meta-row svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: rgba(191, 240, 117, 0.85);
+}
+
+/* ---- 2. Standard White Modular Cards ---- */
+.mod-card {
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-card);
+  padding: 20px;
+  box-shadow: var(--shadow-card);
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.review-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--lime-soft);
+  color: var(--lime-ink);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.review-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--star);
+}
+.review-stars svg { width: 15px; height: 15px; }
+
+.review-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.review-desc {
+  margin: 8px 0 18px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+.review-cta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 54px;
+  padding: 10px 16px 10px 12px;
+  border-radius: var(--radius-btn);
+  background: var(--lime);
+  color: var(--lime-ink);
+  text-decoration: none;
+  font-size: 14.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+.review-cta:hover { background: var(--lime-hover); }
+.review-cta:active { transform: translateY(1px); }
+
+.g-badge {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 1px 3px rgba(19, 52, 42, 0.1);
+}
+.g-badge svg { width: 17px; height: 17px; }
+.review-cta-label { flex: 1; text-align: left; }
+.review-cta-arrow { width: 17px; height: 17px; flex-shrink: 0; }
+
+/* ---- 3. WiFi Card (Dynamic) ---- */
+.wifi-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+}
+.wifi-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.wifi-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--lime-soft);
+  color: var(--lime-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.wifi-icon svg { width: 19px; height: 19px; }
+.wifi-meta { min-width: 0; }
+.wifi-kicker {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.wifi-ssid {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.3;
+  word-break: break-word;
+}
+.wifi-pass {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  margin-top: 2px;
+  word-break: break-all;
+}
+
+.copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  min-height: 38px;
+  padding: 0 13px;
+  border-radius: 10px;
+  border: 1px solid var(--surface-border);
+  background: #f8faf6;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease;
+}
+.copy-btn:hover { background: var(--lime-soft); border-color: #c7dcb0; }
+.copy-btn svg { width: 14px; height: 14px; }
+
+/* ---- 4. Dynamic Links Card ---- */
+.links-card {
+  padding: 18px 20px 10px;
+}
+.links-title {
+  margin: 0 0 10px;
+  font-size: 16.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.links-list {
+  display: flex;
+  flex-direction: column;
+}
+.link-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  min-height: 54px;
+  padding: 10px 4px;
+  border-top: 1px solid var(--surface-divider);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 0.14s ease, padding-left 0.14s ease;
+  border-radius: 10px;
+}
+.link-row:first-child { border-top: none; }
+.link-row:hover {
+  background: #f6f8f4;
+  padding-left: 8px;
+}
+.link-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: #f2f5ef;
+  color: var(--hero-bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.link-icon svg { width: 17px; height: 17px; }
+.link-label {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
+}
+.link-arrow {
+  width: 16px;
+  height: 16px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+/* ---- 5. Footer (Powered by Desadroid) ---- */
+.hub-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 4px 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+.hub-powered {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.hub-powered-mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: #dfe5dc;
+  color: var(--hero-bg);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+}
+.hub-powered strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+.hub-code-chip {
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--surface-border);
+  background: rgba(255, 255, 255, 0.72);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--ink-secondary);
+}
+
+/* ---- Status Card ---- */
+.status-card {
+  text-align: center;
+  padding: 32px 24px;
+}
+.status-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  margin: 0 auto 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--lime-soft);
+  color: var(--hero-bg);
+}
+.status-icon.suspended,
+.status-icon.error {
+  background: #fbeae8;
+  color: #9e2a22;
+}
+.status-icon.not_found {
+  background: #eff2ed;
+  color: #4a5751;
+}
+.status-icon svg { width: 26px; height: 26px; }
+.status-title {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.status-msg {
+  margin: 10px auto 0;
+  max-width: 300px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+.status-code-pill {
+  display: inline-block;
+  margin-top: 16px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: #f2f5ef;
+  border: 1px solid var(--surface-border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}

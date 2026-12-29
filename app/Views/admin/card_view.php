@@ -1,0 +1,294 @@
+<?php
+use App\Core\Config;
+
+$code = (string) $card['code'];
+$nfcUrl = Config::nfcUrl($code);
+$qrUrl = Config::qrUrl($code);
+$maxDaily = 1;
+foreach ($dailySeries as $d) {
+    if ($d['count'] > $maxDaily) {
+        $maxDaily = $d['count'];
+    }
+}
+?>
+
+<?php if (!empty($ownerAccessInfo)):
+    $loginUrl = Config::fullUrl('/manage/login');
+    $copyBundle = "Portal Pemilik: {$loginUrl}\nKode Kartu: {$ownerAccessInfo['code']}\nPassword: {$ownerAccessInfo['password']}";
+?>
+    <div class="alert alert-info" style="border-color:#60a5fa;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+            <div>
+                <strong style="font-size:15px;">Akses Portal Pemilik (<code>/manage</code>) Siap Diberikan</strong>
+                <div style="margin-top:6px;font-size:13.5px;">
+                    URL Login: <a href="<?= e(url('/manage/login')) ?>" target="_blank" rel="noopener noreferrer"><?= e($loginUrl) ?></a><br>
+                    Kode Kartu: <span class="code-pill"><?= e((string) $ownerAccessInfo['code']) ?></span>
+                    &nbsp;·&nbsp; Password: <span class="code-pill"><?= e((string) $ownerAccessInfo['password']) ?></span>
+                </div>
+                <div class="form-help" style="margin-top:6px;">Password hanya ditampilkan sekali ini. Bisa di-reset kapan saja di panel kanan bawah.</div>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-copy-text="<?= e($copyBundle) ?>">Salin Info Login</button>
+        </div>
+    </div>
+<?php endif; ?>
+
+<?php if (!empty($resetPinInfo)): ?>
+    <div class="pin-reveal">
+        <strong style="color:#92400e;">Kartu Direset ke Stok Kosong — <?= e((string) $resetPinInfo['code']) ?></strong>
+        <div style="font-size:13px;color:#78350f;margin-top:4px;">PIN internal (untuk aktivasi mandiri jika diperlukan nanti): <span class="mono" style="font-weight:800;"><?= e((string) $resetPinInfo['pin']) ?></span></div>
+    </div>
+<?php endif; ?>
+
+<div class="card" style="margin-bottom:20px;">
+    <div class="card-header" style="margin-bottom:0;">
+        <div>
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <span class="code-pill" style="font-size:16px;padding:5px 12px;"><?= e($code) ?></span>
+                <span class="badge badge-<?= e((string) $card['status']) ?>"><?= e(Config::statusLabel((string) $card['status'])) ?></span>
+                <span class="badge badge-<?= e((string) $card['card_type']) ?>"><?= e(Config::cardTypeLabel((string) $card['card_type'])) ?></span>
+                <span class="badge badge-<?= e((string) $card['mode']) ?>"><?= e(Config::modeLabel((string) $card['mode'])) ?></span>
+            </div>
+            <div class="form-help" style="margin-top:6px;">
+                Batch <?= e((string) $card['batch_code']) ?> · Plan: <strong><?= e(strtoupper((string) $card['plan'])) ?></strong>
+                <?php if (!empty($card['activated_at'])): ?> · Diaktivasi: <?= e(date('d M Y H:i', strtotime((string) $card['activated_at']))) ?> WIB<?php endif; ?>
+            </div>
+        </div>
+        <div class="btn-group">
+            <a class="btn btn-secondary btn-sm" href="<?= e(url('/admin/cards')) ?>">&laquo; Kembali</a>
+            <a class="btn btn-primary btn-sm" href="<?= e(url('/admin/cards/edit?id=' . (int) $card['id'])) ?>">Edit Kartu</a>
+            <?php if ($card['status'] === 'active'): ?>
+                <form method="post" action="<?= e(url('/admin/cards/toggle-status')) ?>" data-confirm="Nonaktifkan (suspend) kartu ini sementara?">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="id" value="<?= (int) $card['id'] ?>">
+                    <input type="hidden" name="target_status" value="suspended">
+                    <button type="submit" class="btn btn-warning btn-sm">Suspend</button>
+                </form>
+            <?php elseif ($card['status'] === 'suspended'): ?>
+                <form method="post" action="<?= e(url('/admin/cards/toggle-status')) ?>">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="id" value="<?= (int) $card['id'] ?>">
+                    <input type="hidden" name="target_status" value="active">
+                    <button type="submit" class="btn btn-success btn-sm">Aktifkan Lagi</button>
+                </form>
+            <?php endif; ?>
+            <form method="post" action="<?= e(url('/admin/cards/reset')) ?>" data-confirm="RESET kartu <?= e($code) ?> ke Belum Aktif? Semua data bisnis, pemilik, dan link Mini Hub akan dihapus serta PIN baru akan dibuat.">
+                <?= csrf_field() ?>
+                <input type="hidden" name="id" value="<?= (int) $card['id'] ?>">
+                <button type="submit" class="btn btn-danger btn-sm">Reset Kartu</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="grid-sidebar">
+    <div>
+        <div class="stats-grid" style="grid-template-columns:repeat(4, minmax(0, 1fr));">
+            <div class="stat-card">
+                <div class="stat-label">Hari Ini</div>
+                <div class="stat-value primary"><?= (int) $tapStats['today'] ?></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">7 Hari</div>
+                <div class="stat-value"><?= (int) $tapStats['last_7d'] ?></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">30 Hari</div>
+                <div class="stat-value"><?= (int) $tapStats['last_30d'] ?></div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Total Tap</div>
+                <div class="stat-value success"><?= (int) $tapStats['total'] ?></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Grafik Tap 14 Hari Terakhir</h2>
+                    <p class="card-desc">NFC: <strong><?= (int) $tapStats['nfc'] ?></strong> · QR: <strong><?= (int) $tapStats['qr'] ?></strong> · Android: <?= (int) $tapStats['android'] ?> · iOS: <?= (int) $tapStats['ios'] ?></p>
+                </div>
+            </div>
+            <div class="bar-chart">
+                <?php foreach ($dailySeries as $d):
+                    $hPct = $d['count'] > 0 ? max(8, (int) round(($d['count'] / $maxDaily) * 100)) : 2;
+                ?>
+                    <div class="bar-col" title="<?= e($d['date'] . ': ' . $d['count'] . ' tap') ?>">
+                        <span class="bar-val"><?= $d['count'] > 0 ? (int) $d['count'] : '' ?></span>
+                        <div class="bar-fill" style="height: <?= $hPct ?>%;<?= $d['count'] === 0 ? 'background:#e2e8f0;' : '' ?>"></div>
+                        <span class="bar-lbl"><?= e($d['label']) ?></span>
+                    </div>
+                <?php endforeach; ?>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2 class="card-title" style="margin-bottom:14px;">Informasi Bisnis &amp; Pemilik</h2>
+            <div class="kv-list">
+                <div class="kv-row"><span class="kv-key">Nama Bisnis</span><span class="kv-val"><?= e((string) ($card['business_name'] ?: '-')) ?></span></div>
+                <div class="kv-row"><span class="kv-key">Alamat</span><span class="kv-val"><?= e((string) ($card['business_address'] ?: '-')) ?></span></div>
+                <div class="kv-row"><span class="kv-key">Place ID</span><span class="kv-val mono"><?= e((string) ($card['place_id'] ?: '-')) ?></span></div>
+                <div class="kv-row">
+                    <span class="kv-key">Target Google Review</span>
+                    <span class="kv-val">
+                        <?php if (!empty($card['target_url'])): ?>
+                            <a href="<?= e((string) $card['target_url']) ?>" target="_blank" rel="noopener noreferrer"><?= e((string) $card['target_url']) ?></a>
+                        <?php else: ?>
+                            -
+                        <?php endif; ?>
+                    </span>
+                </div>
+                <div class="kv-row"><span class="kv-key">Nama Pemilik</span><span class="kv-val"><?= e((string) ($card['owner_name'] ?: '-')) ?></span></div>
+                <div class="kv-row"><span class="kv-key">Email</span><span class="kv-val"><?= e((string) ($card['owner_email'] ?: '-')) ?></span></div>
+                <div class="kv-row"><span class="kv-key">WiFi Toko</span><span class="kv-val"><?= !empty($card['wifi_ssid']) ? e((string) $card['wifi_ssid']) : '-' ?></span></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <div>
+                    <h2 class="card-title">Tautan Mini Hub</h2>
+                    <p class="card-desc">Tampil saat Mode kartu diset ke <strong>Mini Hub</strong>. Tombol utama Google Review selalu tampil paling atas tanpa filter bintang.</p>
+                </div>
+            </div>
+
+            <?php if (!empty($links)): ?>
+                <div class="table-wrap" style="margin-bottom:16px;">
+                    <table class="table">
+                        <thead><tr><th>Label</th><th>Tipe</th><th>Urut</th><th>Status</th><th>Klik</th><th>Aksi</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($links as $lnk): ?>
+                            <tr>
+                                <td>
+                                    <strong><?= e((string) $lnk['label']) ?></strong>
+                                    <div class="mono" style="font-size:11.5px;color:var(--text-subtle);word-break:break-all;"><?= e((string) $lnk['url']) ?></div>
+                                </td>
+                                <td><span class="badge badge-direct"><?= e((string) $lnk['type']) ?></span></td>
+                                <td><?= (int) $lnk['sort_order'] ?></td>
+                                <td>
+                                    <span class="badge <?= (int) $lnk['is_active'] === 1 ? 'badge-active' : 'badge-suspended' ?>">
+                                        <?= (int) $lnk['is_active'] === 1 ? 'Aktif' : 'Nonaktif' ?>
+                                    </span>
+                                </td>
+                                <td><?= (int) $lnk['click_count'] ?></td>
+                                <td>
+                                    <div class="btn-group">
+                                        <form method="post" action="<?= e(url('/admin/cards/links/toggle')) ?>">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="card_id" value="<?= (int) $card['id'] ?>">
+                                            <input type="hidden" name="link_id" value="<?= (int) $lnk['id'] ?>">
+                                            <button type="submit" class="btn btn-secondary btn-sm"><?= (int) $lnk['is_active'] === 1 ? 'Matikan' : 'Aktifkan' ?></button>
+                                        </form>
+                                        <form method="post" action="<?= e(url('/admin/cards/links/delete')) ?>" data-confirm="Hapus tautan ini?">
+                                            <?= csrf_field() ?>
+                                            <input type="hidden" name="card_id" value="<?= (int) $card['id'] ?>">
+                                            <input type="hidden" name="link_id" value="<?= (int) $lnk['id'] ?>">
+                                            <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php else: ?>
+                <p class="form-help" style="margin-bottom:14px;">Belum ada tautan tambahan (Menu, Instagram, TikTok, Maps, Website, dll).</p>
+            <?php endif; ?>
+
+            <form method="post" action="<?= e(url('/admin/cards/links/add')) ?>" style="background:var(--surface-alt);padding:14px;border-radius:12px;border:1px solid var(--border);">
+                <?= csrf_field() ?>
+                <input type="hidden" name="card_id" value="<?= (int) $card['id'] ?>">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="form-label" for="link_type">Tipe</label>
+                        <select class="form-control" id="link_type" name="type">
+                            <option value="menu">Menu / Katalog</option>
+                            <option value="instagram">Instagram</option>
+                            <option value="tiktok">TikTok</option>
+                            <option value="website">Website</option>
+                            <option value="maps">Lokasi Google Maps</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="link_sort">Urutan</label>
+                        <input class="form-control" type="number" id="link_sort" name="sort_order" value="<?= count($links) + 1 ?>">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="link_label">Label Tombol</label>
+                        <input class="form-control" type="text" id="link_label" name="label" placeholder="Mis. Lihat Menu Digital" maxlength="100" required>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="link_url">URL Tujuan</label>
+                        <input class="form-control mono" type="url" id="link_url" name="url" placeholder="https://..." maxlength="500" required>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">+ Tambah Tautan Mini Hub</button>
+            </form>
+        </div>
+    </div>
+
+    <div>
+        <div class="card">
+            <h2 class="card-title" style="margin-bottom:12px;">URL Produksi (NFC &amp; QR)</h2>
+
+            <div class="form-group">
+                <label class="form-label">URL Chip NFC (NTAG213)</label>
+                <div class="copy-row">
+                    <input class="form-control" id="nfcUrlInput" type="text" readonly value="<?= e($nfcUrl) ?>">
+                    <button type="button" class="btn btn-secondary btn-sm" data-copy="#nfcUrlInput">Salin</button>
+                </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label">URL QR Code (?s=qr)</label>
+                <div class="copy-row">
+                    <input class="form-control" id="qrUrlInput" type="text" readonly value="<?= e($qrUrl) ?>">
+                    <button type="button" class="btn btn-secondary btn-sm" data-copy="#qrUrlInput">Salin</button>
+                </div>
+            </div>
+
+            <div class="btn-group" style="margin-top:14px;">
+                <a class="btn btn-primary btn-sm" target="_blank" rel="noopener noreferrer" href="<?= e(url('/r/' . $code)) ?>">Tes Link NFC</a>
+                <a class="btn btn-secondary btn-sm" target="_blank" rel="noopener noreferrer" href="<?= e(url('/r/' . $code . '?s=qr')) ?>">Tes Link QR</a>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2 class="card-title" style="margin-bottom:12px;">QR Code Siap Cetak</h2>
+            <div class="qr-box" id="cardQrPreview">
+                <?= $qrSvg ?>
+                <div class="code-pill"><?= e($code) ?></div>
+                <div class="btn-group">
+                    <a class="btn btn-secondary btn-sm" href="<?= e(url('/admin/cards/qr?id=' . (int) $card['id'] . '&download=1&size=800')) ?>">Download SVG</a>
+                    <button type="button" class="btn btn-primary btn-sm" data-download-qr-png="#cardQrPreview" data-filename="QR-<?= e($code) ?>.png">Download PNG</button>
+                </div>
+                <a class="btn btn-secondary btn-sm btn-block" target="_blank" href="<?= e(url('/admin/cards/print?id=' . (int) $card['id'])) ?>">Cetak Desain Kartu</a>
+                <span class="form-help" style="text-align:center;">PNG di-render 1024×1024px tajam tanpa internet / API eksternal.</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header" style="margin-bottom:10px;">
+                <h2 class="card-title">Akses Portal Pemilik</h2>
+                <?php if (!empty($card['owner_password_hash'])): ?>
+                    <span class="badge badge-active">Aktif</span>
+                <?php else: ?>
+                    <span class="badge badge-unclaimed">Belum Diatur</span>
+                <?php endif; ?>
+            </div>
+            <p class="card-desc" style="margin-bottom:12px;">
+                Halaman terpisah (<a href="<?= e(url('/manage/login')) ?>" target="_blank" rel="noopener noreferrer"><code>/manage</code></a>) agar pemilik toko bisa lihat statistik, ganti mode, WiFi &amp; tautan Mini Hub sendiri.
+            </p>
+            <form method="post" action="<?= e(url('/admin/cards/owner-password')) ?>">
+                <?= csrf_field() ?>
+                <input type="hidden" name="card_id" value="<?= (int) $card['id'] ?>">
+                <div class="form-group">
+                    <label class="form-label" for="set_owner_password"><?= !empty($card['owner_password_hash']) ? 'Reset Password Pemilik' : 'Buat Password Pemilik' ?></label>
+                    <input class="form-control" type="text" id="set_owner_password" name="owner_password" minlength="6" placeholder="Min. 6 karakter" required>
+                </div>
+                <button type="submit" class="btn btn-secondary btn-sm btn-block"><?= !empty($card['owner_password_hash']) ? 'Reset Password /manage' : 'Aktifkan Akses /manage' ?></button>
+            </form>
+        </div>
+    </div>
+</div>

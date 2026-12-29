@@ -1,0 +1,198 @@
+<?php
+declare(strict_types=1);
+
+namespace App\Core;
+
+use PDO;
+use PDOException;
+use RuntimeException;
+
+/**
+ * Koneksi PDO singleton + auto-migrate berpenanda versi (zero DDL overhead pada hot-path /r/{code}).
+ */
+final class Database
+{
+    /** Naikkan nilai ini jika ada perubahan struktur di schema.sql */
+    private const SCHEMA_VERSION = '2026-12-v2';
+
+    private static ?PDO $pdo = null;
+    private static bool $migrated = false;
+
+    public static function pdo(): PDO
+    {
+        if (self::$pdo instanceof PDO) {
+            return self::$pdo;
+        }
+
+        $host = Env::get('DB_HOST', '127.0.0.1') ?: '127.0.0.1';
+        $port = Env::int('DB_PORT', 3306);
+        $name = Env::get('DB_NAME', 'google_review_card') ?: 'google_review_card';
+        $user = Env::get('DB_USER', 'root') ?? 'root';
+        $pass = Env::get('DB_PASS', '') ?? '';
+        $rawCharset = Env::get('DB_CHARSET', 'utf8mb4') ?: 'utf8mb4';
+        $charset = preg_match('/^[a-zA-Z0-9_]+$/', $rawCharset) ? $rawCharset : 'utf8mb4';
+
+        $options = [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+            PDO::ATTR_EMULATE_PREPARES => false,
+            PDO::ATTR_TIMEOUT => 5,
+            PDO::MYSQL_ATTR_INIT_COMMAND => "SET NAMES {$charset}, time_zone = '+07:00'",
+        ];
+
+        $dsn = "mysql:host={$host};port={$port};dbname={$name};charset={$charset}";
+
+        try {
+            $pdo = new PDO($dsn, $user, $pass, $options);
+        } catch (PDOException $e) {
+            // Jika DB belum ada (error 1049), coba buat otomatis bila diizinkan server
+            if ((int) ($e->errorInfo[1] ?? 0) === 1049) {
+                try {
+                    $serverDsn = "mysql:host={$host};port={$port};charset={$charset}";
+                    $serverPdo = new PDO($serverDsn, $user, $pass, $options);
+                    $safeDb = preg_replace('/[^a-zA-Z0-9_]/', '', $name) ?: 'google_review_card';
+                    $serverPdo->exec("CREATE DATABASE IF NOT EXISTS `{$safeDb}` CHARACTER SET {$charset} COLLATE {$charset}_unicode_ci");
+                    $pdo = new PDO($dsn, $user, $pass, $options);
+                } catch (PDOException $inner) {
+                    Logger::error('Gagal membuat database otomatis', ['code' => (int) ($inner->errorInfo[1] ?? 0)]);
+                    throw new RuntimeException('Database belum tersedia. Buat database di cPanel/MySQL lalu coba lagi.');
+                }
+            } else {
+                Logger::error('Koneksi database gagal', ['code' => (int) ($e->errorInfo[1] ?? 0)]);
+                throw new RuntimeException('Tidak dapat terhubung ke database MySQL.');
+            }
+        }
+
+        self::$pdo = $pdo;
+
+        if (!self::$migrated) {
+            self::$migrated = true;
+            self::migrateOnce($pdo);
+        }
+
+        return self::$pdo;
+    }
+
+    /**
+     * Ping ringan untuk endpoint /health.
+     */
+    public static function ping(): bool
+    {
+        try {
+            $val = self::pdo()->query('SELECT 1')->fetchColumn();
+            return (int) $val === 1;
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
+    /**
+     * Bersihkan data kedaluwarsa secara ringan (rate_limits & places_cache).
+     */
+    public static function pruneExpired(): void
+    {
+        try {
+            $pdo = self::pdo();
+            $pdo->exec('DELETE FROM `places_cache` WHERE `expires_at` <= NOW()');
+            $pdo->exec('DELETE FROM `rate_limits` WHERE (`blocked_until` IS NULL OR `blocked_until` < NOW()) AND `window_start` < DATE_SUB(NOW(), INTERVAL 2 DAY)');
+            $pdo->exec('DELETE FROM `otp_codes` WHERE `expires_at` < DATE_SUB(NOW(), INTERVAL 7 DAY)');
+        } catch (PDOException $e) {
+            Logger::warning('pruneExpired dilewati', ['msg' => $e->getMessage()]);
+        }
+    }
+
+    /**
+     * Jalankan migrasi & seed admin hanya sekali per SCHEMA_VERSION.
+     * Menjaga hot-path redirect /r/{code} bebas dari SHOW TABLES / SHOW COLUMNS di setiap tap!
+     */
+    private static function migrateOnce(PDO $pdo): void
+    {
+        $markerFile = APP_ROOT . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . '.migrated';
+        if (is_file($markerFile) && trim((string) @file_get_contents($markerFile)) === self::SCHEMA_VERSION) {
+            return;
+        }
+
+        $required = [
+            'admin_users', 'batches', 'cards', 'card_links', 'card_taps',
+            'otp_codes', 'rate_limits', 'places_cache', 'api_usage_daily',
+        ];
+        $existing = [];
+        try {
+            $stmt = $pdo->query('SHOW TABLES');
+            $existing = $stmt ? array_map('strtolower', $stmt->fetchAll(PDO::FETCH_COLUMN)) : [];
+        } catch (PDOException $e) {
+            Logger::warning('SHOW TABLES gagal', ['msg' => $e->getMessage()]);
+            return;
+        }
+
+        $allOk = true;
+        $missing = array_diff($required, $existing);
+        if (!empty($missing)) {
+            $schemaFile = APP_ROOT . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'schema.sql';
+            if (is_file($schemaFile)) {
+                $sql = file_get_contents($schemaFile);
+                if ($sql !== false) {
+                    $cleanLines = [];
+                    foreach (explode("\n", $sql) as $line) {
+                        $t = trim($line);
+                        if ($t === '' || strpos($t, '--') === 0) {
+                            continue;
+                        }
+                        $cleanLines[] = $line;
+                    }
+                    $statements = array_filter(array_map('trim', explode(';', implode("\n", $cleanLines))));
+                    foreach ($statements as $statement) {
+                        if ($statement !== '') {
+                            try {
+                                $pdo->exec($statement);
+                            } catch (PDOException $e) {
+                                $allOk = false;
+                                Logger::error('Auto-migrate statement gagal', ['msg' => $e->getMessage()]);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Pastikan kolom owner_password_hash ada pada DB lama
+        try {
+            $colCheck = $pdo->query("SHOW COLUMNS FROM `cards` LIKE 'owner_password_hash'");
+            if ($colCheck && !$colCheck->fetch(PDO::FETCH_ASSOC)) {
+                $pdo->exec('ALTER TABLE `cards` ADD COLUMN `owner_password_hash` VARCHAR(255) NULL AFTER `owner_email`');
+                Logger::info('Auto-migrate: kolom owner_password_hash ditambahkan');
+            }
+        } catch (PDOException $e) {
+            $allOk = false;
+            Logger::warning('Cek kolom owner_password_hash gagal', ['msg' => $e->getMessage()]);
+        }
+
+        // Seed admin awal jika tabel masih kosong
+        try {
+            $count = (int) $pdo->query('SELECT COUNT(*) FROM `admin_users`')->fetchColumn();
+            if ($count === 0) {
+                $initName = Env::get('ADMIN_INIT_NAME', 'Super Admin') ?: 'Super Admin';
+                $initEmail = strtolower(trim(Env::get('ADMIN_INIT_EMAIL', 'admin@tapreview.local') ?: 'admin@tapreview.local'));
+                $initPass = Env::get('ADMIN_INIT_PASSWORD', 'ChangeMe123!') ?: 'ChangeMe123!';
+
+                $stmt = $pdo->prepare(
+                    'INSERT INTO `admin_users` (`name`, `email`, `password_hash`, `role`) VALUES (:name, :email, :hash, :role)'
+                );
+                $stmt->execute([
+                    ':name' => $initName,
+                    ':email' => $initEmail,
+                    ':hash' => password_hash($initPass, PASSWORD_BCRYPT, ['cost' => 11]),
+                    ':role' => 'superadmin',
+                ]);
+                Logger::info('Admin awal dibuat otomatis', ['email' => $initEmail]);
+            }
+        } catch (PDOException $e) {
+            $allOk = false;
+            Logger::warning('Seed admin awal gagal', ['msg' => $e->getMessage()]);
+        }
+
+        if ($allOk) {
+            @file_put_contents($markerFile, self::SCHEMA_VERSION, LOCK_EX);
+        }
+    }
+}
