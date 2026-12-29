@@ -1,7 +1,7 @@
 <?php use App\Core\Config; ?>
 <div class="auth-card">
     <div class="auth-header">
-        <div class="brand-mark" style="margin:0 auto 12px;">T</div>
+        <img class="brand-mark-img" src="<?= e(url('/public/assets/img/favicon.svg')) ?>" alt="<?= e(Config::appName()) ?>" width="52" height="52" style="margin:0 auto 12px;display:block;">
         <h1 class="auth-title"><?= e(Config::appName()) ?> Admin</h1>
         <p class="auth-sub">Kelola batch produksi kartu NFC &amp; QR Google Review</p>
     </div>

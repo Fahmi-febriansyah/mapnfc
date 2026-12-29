@@ -7,13 +7,17 @@ use App\Core\Config;
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= e($title ?? Config::appName()) ?></title>
+    <meta name="theme-color" content="#13342a">
+    <link rel="icon" type="image/svg+xml" href="<?= e(url('/public/assets/img/favicon.svg')) ?>">
+    <link rel="icon" type="image/png" sizes="32x32" href="<?= e(url('/public/assets/img/favicon-32x32.png')) ?>">
+    <link rel="apple-touch-icon" sizes="180x180" href="<?= e(url('/public/assets/img/apple-touch-icon.png')) ?>">
     <link rel="stylesheet" href="<?= e(url('/public/assets/css/admin.css')) ?>">
 </head>
 <body>
 <div class="auth-page">
     <div class="auth-card" style="max-width:480px;text-align:center;">
         <div class="auth-header">
-            <div class="brand-mark" style="margin:0 auto 14px;">T</div>
+            <img class="brand-mark-img" src="<?= e(url('/public/assets/img/favicon.svg')) ?>" alt="<?= e(Config::appName()) ?>" width="48" height="48" style="margin:0 auto 14px;display:block;">
             <h1 class="auth-title" style="font-size:20px;"><?= e($heading ?? 'Informasi') ?></h1>
         </div>
         <?php if (!empty($code)): ?>
