@@ -268,6 +268,20 @@ foreach ($dailySeries as $d) {
             </div>
         </div>
 
+        <?php if (!empty($card['wifi_ssid'])):
+            $wifiPayload = \App\Core\QrCode::wifiPayload((string) $card['wifi_ssid'], (string) ($card['wifi_password'] ?? ''));
+            $wifiQrSvg = \App\Core\QrCode::svg($wifiPayload, 200, 3, '#13342a', '#ffffff');
+        ?>
+            <div class="card">
+                <h2 class="card-title" style="margin-bottom:6px;">QR Wi-Fi Auto-Connect</h2>
+                <p class="card-desc" style="margin-bottom:12px;">Scan langsung konek ke <strong><?= e((string) $card['wifi_ssid']) ?></strong> tanpa ketik password.</p>
+                <div class="qr-box" id="wifiQrPreview">
+                    <?= $wifiQrSvg ?>
+                    <button type="button" class="btn btn-primary btn-sm" data-download-qr-png="#wifiQrPreview" data-filename="WIFI-<?= e($code) ?>.png">Download PNG Wi-Fi</button>
+                </div>
+            </div>
+        <?php endif; ?>
+
         <div class="card">
             <div class="card-header" style="margin-bottom:10px;">
                 <h2 class="card-title">Akses Portal Pemilik</h2>

@@ -1,5 +1,6 @@
 <?php
 use App\Core\Config;
+use App\Core\QrCode;
 use App\Core\Security;
 
 $businessName = trim((string) ($card['business_name'] ?: Config::appName()));
@@ -115,27 +116,51 @@ $googleGSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" 
         </section>
 
         <!-- 3. WiFi Tamu (Dinamis: hanya tampil jika Nama WiFi diisi) -->
-        <?php if ($wifiSsid !== ''): ?>
+        <?php if ($wifiSsid !== ''):
+            $wifiQrSvg = QrCode::svg(QrCode::wifiPayload($wifiSsid, $wifiPass), 220, 3, '#13342a', '#ffffff');
+        ?>
             <section class="mod-card wifi-card">
-                <div class="wifi-left">
-                    <span class="wifi-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>
-                    </span>
-                    <div class="wifi-meta">
-                        <div class="wifi-kicker">Wi-Fi Tamu</div>
-                        <div class="wifi-ssid"><?= e($wifiSsid) ?></div>
-                        <?php if ($wifiPass !== ''): ?>
-                            <div class="wifi-pass" id="wifiPassVal"><?= e($wifiPass) ?></div>
-                        <?php endif; ?>
+                <div class="wifi-row">
+                    <div class="wifi-left">
+                        <span class="wifi-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1" fill="currentColor"/></svg>
+                        </span>
+                        <div class="wifi-meta">
+                            <div class="wifi-kicker">Wi-Fi Tamu</div>
+                            <div class="wifi-ssid"><?= e($wifiSsid) ?></div>
+                            <?php if ($wifiPass !== ''): ?>
+                                <div class="wifi-pass" id="wifiPassVal"><?= e($wifiPass) ?></div>
+                            <?php else: ?>
+                                <div class="wifi-pass">Tanpa password</div>
+                            <?php endif; ?>
+                        </div>
                     </div>
                 </div>
-                <?php if ($wifiPass !== ''): ?>
-                    <button type="button" class="copy-btn" id="copyWifiBtn">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                        <span>Salin</span>
+                <div class="wifi-actions">
+                    <button type="button" class="copy-btn qr-wifi-btn" id="openWifiQrBtn">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3z"/><path d="M18 18h3v3h-3z"/><path d="M21 14h-1"/><path d="M14 21v-1"/></svg>
+                        <span>Scan QR Wi-Fi</span>
                     </button>
-                <?php endif; ?>
+                    <?php if ($wifiPass !== ''): ?>
+                        <button type="button" class="copy-btn" id="copyWifiBtn">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                            <span>Salin</span>
+                        </button>
+                    <?php endif; ?>
+                </div>
             </section>
+
+            <!-- Modal QR Wi-Fi Auto-Connect -->
+            <div class="wifi-modal" id="wifiQrModal" role="dialog" aria-modal="true" aria-labelledby="wifiModalTitle">
+                <div class="wifi-modal-card">
+                    <h3 class="wifi-modal-title" id="wifiModalTitle">Hubungkan Wi-Fi Otomatis</h3>
+                    <p class="wifi-modal-sub">Arahkan kamera HP lain ke QR ini untuk langsung terhubung tanpa ketik password.</p>
+                    <div class="wifi-qr-frame"><?= $wifiQrSvg ?></div>
+                    <div class="wifi-modal-ssid"><?= e($wifiSsid) ?></div>
+                    <div class="wifi-modal-pass"><?= $wifiPass !== '' ? e($wifiPass) : 'Terbuka (tanpa password)' ?></div>
+                    <button type="button" class="wifi-modal-close" id="closeWifiQrBtn">Tutup</button>
+                </div>
+            </div>
         <?php endif; ?>
 
         <!-- 4. Tautan Tambahan (Dinamis: hanya tampil jika minimal ada 1 link aktif) -->
@@ -166,9 +191,30 @@ $googleGSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" 
     </div>
 </main>
 
-<?php if ($wifiSsid !== '' && $wifiPass !== ''): ?>
+<?php if ($wifiSsid !== ''): ?>
 <script>
 (function () {
+  // Modal QR Wi-Fi Auto-Connect
+  var modal = document.getElementById('wifiQrModal');
+  var openBtn = document.getElementById('openWifiQrBtn');
+  var closeBtn = document.getElementById('closeWifiQrBtn');
+  function setModal(open) {
+    if (!modal) return;
+    modal.classList.toggle('open', open);
+    document.body.style.overflow = open ? 'hidden' : '';
+  }
+  if (openBtn) openBtn.addEventListener('click', function () { setModal(true); });
+  if (closeBtn) closeBtn.addEventListener('click', function () { setModal(false); });
+  if (modal) {
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal) setModal(false);
+    });
+  }
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') setModal(false);
+  });
+
+  // Salin password Wi-Fi
   var btn = document.getElementById('copyWifiBtn');
   var val = document.getElementById('wifiPassVal');
   if (!btn || !val) return;

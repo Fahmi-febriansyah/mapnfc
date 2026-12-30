@@ -260,10 +260,111 @@ html, body {
 /* ---- 3. WiFi Card (Dynamic) ---- */
 .wifi-card {
   display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+}
+.wifi-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 18px;
+}
+.wifi-actions {
+  display: flex;
+  gap: 8px;
+}
+.wifi-actions .copy-btn {
+  flex: 1;
+  justify-content: center;
+}
+.wifi-actions .qr-wifi-btn {
+  background: var(--hero-bg);
+  color: var(--lime);
+  border-color: var(--hero-bg);
+}
+.wifi-actions .qr-wifi-btn:hover {
+  background: var(--hero-bg-soft);
+  border-color: var(--hero-bg-soft);
+}
+
+/* Wi-Fi Auto-Connect QR Modal */
+.wifi-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(19, 34, 28, 0.62);
+  backdrop-filter: blur(4px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.wifi-modal.open {
+  display: flex;
+}
+.wifi-modal-card {
+  width: 100%;
+  max-width: 340px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: 22px;
+  padding: 22px 20px 20px;
+  text-align: center;
+  box-shadow: 0 28px 64px -20px rgba(0, 0, 0, 0.45);
+}
+.wifi-modal-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.wifi-modal-sub {
+  margin: 6px 0 16px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+.wifi-qr-frame {
+  display: inline-flex;
+  padding: 12px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid var(--surface-border);
+  margin-bottom: 14px;
+}
+.wifi-qr-frame svg {
+  display: block;
+  width: 210px;
+  height: 210px;
+}
+.wifi-modal-ssid {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.wifi-modal-pass {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+  margin: 2px 0 16px;
+  word-break: break-all;
+}
+.wifi-modal-close {
+  width: 100%;
+  min-height: 44px;
+  border-radius: 12px;
+  border: 1px solid var(--surface-border);
+  background: #f4f6f2;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.wifi-modal-close:hover {
+  background: var(--lime-soft);
 }
 .wifi-left {
   display: flex;

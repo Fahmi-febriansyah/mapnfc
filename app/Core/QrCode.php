@@ -43,6 +43,22 @@ final class QrCode
     ];
 
     /**
+     * Format payload QR Code Wi-Fi standar (ZXing / iOS Camera / Android Camera).
+     * Contoh: WIFI:T:WPA;S:KopiSenja;P:rahasia;;  atau  WIFI:T:nopass;S:Guest;;
+     */
+    public static function wifiPayload(string $ssid, string $password = ''): string
+    {
+        $escape = static function (string $value): string {
+            return str_replace(['\\', ';', ',', ':', '"'], ['\\\\', '\\;', '\\,', '\\:', '\\"'], $value);
+        };
+        $safeSsid = $escape($ssid);
+        if ($password === '') {
+            return 'WIFI:T:nopass;S:' . $safeSsid . ';;';
+        }
+        return 'WIFI:T:WPA;S:' . $safeSsid . ';P:' . $escape($password) . ';;';
+    }
+
+    /**
      * Render SVG QR Code dengan modul tajam (`shape-rendering="crispEdges"`).
      */
     public static function svg(string $text, int $size = 240, int $quietZone = 4, string $fg = '#0f172a', string $bg = '#ffffff'): string
