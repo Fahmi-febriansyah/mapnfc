@@ -165,6 +165,10 @@ try {
             (new AdminCardController())->printSingle();
             exit;
         }
+        if ($route === '/admin/cards/print-a6') {
+            (new AdminCardController())->printA6();
+            exit;
+        }
         if ($route === '/admin/cards/links/add' && $method === 'POST') {
             (new AdminCardController())->addLink();
             exit;

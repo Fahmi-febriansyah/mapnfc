@@ -263,8 +263,9 @@ foreach ($dailySeries as $d) {
                     <a class="btn btn-secondary btn-sm" href="<?= e(url('/admin/cards/qr?id=' . (int) $card['id'] . '&download=1&size=800')) ?>">Download SVG</a>
                     <button type="button" class="btn btn-primary btn-sm" data-download-qr-png="#cardQrPreview" data-filename="QR-<?= e($code) ?>.png">Download PNG</button>
                 </div>
-                <a class="btn btn-secondary btn-sm btn-block" target="_blank" href="<?= e(url('/admin/cards/print?id=' . (int) $card['id'])) ?>">Cetak Desain Kartu</a>
-                <span class="form-help" style="text-align:center;">PNG di-render 1024×1024px tajam tanpa internet / API eksternal.</span>
+                <a class="btn btn-primary btn-sm btn-block" target="_blank" href="<?= e(url('/admin/cards/print-a6?id=' . (int) $card['id'])) ?>">Cetak Stand Meja A6</a>
+                <a class="btn btn-secondary btn-sm btn-block" target="_blank" href="<?= e(url('/admin/cards/print?id=' . (int) $card['id'])) ?>">Cetak Kartu Kecil</a>
+                <span class="form-help" style="text-align:center;">A6 pas untuk stand akrilik kasir (105 × 148 mm).</span>
             </div>
         </div>
 

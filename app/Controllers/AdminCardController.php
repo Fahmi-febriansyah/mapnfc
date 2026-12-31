@@ -765,6 +765,47 @@ final class AdminCardController
         ], null);
     }
 
+    /**
+     * Cetak Stand Meja / Table Tent ukuran A6 asli (105mm x 148mm).
+     */
+    public function printA6(): void
+    {
+        $id = (int) ($_GET['id'] ?? 0);
+        $pdo = Database::pdo();
+        $stmt = $pdo->prepare(
+            'SELECT `id`, `code`, `card_type`, `status`, `mode`, `business_name`, `business_address`,
+                    `hub_bio`, `wifi_ssid`, `wifi_password`, `owner_password_hash`
+             FROM `cards`
+             WHERE `id` = :id LIMIT 1'
+        );
+        $stmt->execute([':id' => $id]);
+        $card = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$card) {
+            Session::flash('error', 'Kartu tidak ditemukan.');
+            Response::redirect('/admin/cards');
+        }
+
+        // Ambil tautan aktif milik kartu ini agar desain A6 otomatis menyesuaikan fitur nyata
+        $lStmt = $pdo->prepare(
+            'SELECT `type`, `label`
+             FROM `card_links`
+             WHERE `card_id` = :cid AND `is_active` = 1
+             ORDER BY `sort_order` ASC, `id` ASC'
+        );
+        $lStmt->execute([':cid' => $id]);
+        $activeLinks = $lStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $hasOwnerAccess = !empty($card['owner_password_hash']);
+        unset($card['owner_password_hash']);
+
+        Response::view('admin/print_a6', [
+            'title' => 'Print Stand A6 — ' . ($card['business_name'] ?: $card['code']),
+            'card' => $card,
+            'activeLinks' => $activeLinks,
+            'hasOwnerAccess' => $hasOwnerAccess,
+        ], null);
+    }
+
     public function addLink(): void
     {
         if (!Security::verifyCsrf()) {
