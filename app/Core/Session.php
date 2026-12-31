@@ -86,6 +86,30 @@ final class Session
         unset($_SESSION['owner_card']);
     }
 
+    /**
+     * Sesi terpisah untuk Portal Reseller (/reseller).
+     */
+    public static function isReseller(): bool
+    {
+        self::start();
+        return !empty($_SESSION['reseller_user']) && is_array($_SESSION['reseller_user']) && !empty($_SESSION['reseller_user']['id']);
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    public static function reseller(): ?array
+    {
+        self::start();
+        return self::isReseller() ? $_SESSION['reseller_user'] : null;
+    }
+
+    public static function clearReseller(): void
+    {
+        self::start();
+        unset($_SESSION['reseller_user']);
+    }
+
     public static function flash(string $type, string $message): void
     {
         self::start();
@@ -131,7 +155,7 @@ final class Session
         $now = time();
 
         if (!empty($_SESSION['_last_activity']) && ($now - (int) $_SESSION['_last_activity']) > $maxIdle) {
-            unset($_SESSION['admin_user'], $_SESSION['owner_card'], $_SESSION['_csrf_token']);
+            unset($_SESSION['admin_user'], $_SESSION['reseller_user'], $_SESSION['owner_card'], $_SESSION['_csrf_token']);
         }
         $_SESSION['_last_activity'] = $now;
     }

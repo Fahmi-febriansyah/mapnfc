@@ -6,6 +6,7 @@ namespace App\Controllers;
 use App\Core\Config;
 use App\Core\Database;
 use App\Core\Env;
+use App\Core\GowaService;
 use App\Core\Logger;
 use App\Core\PlacesService;
 use App\Core\Response;
@@ -21,16 +22,38 @@ final class AdminSettingsController
         $admins = $pdo->query('SELECT `id`, `name`, `email`, `role`, `last_login_at`, `created_at` FROM `admin_users` ORDER BY `id` ASC')->fetchAll(PDO::FETCH_ASSOC);
 
         $placesStats = PlacesService::usageStats();
+        $gowaCfg = GowaService::config();
 
         Response::view('admin/settings', [
             'title' => 'Integrasi & Pengaturan',
             'activeNav' => 'settings',
             'admins' => $admins,
             'placesStats' => $placesStats,
+            'gowaCfg' => [
+                'ready' => $gowaCfg['ready'],
+                'base_url' => $gowaCfg['base_url'],
+                'wa_admin' => $gowaCfg['wa_admin'],
+                'has_pass' => $gowaCfg['password'] !== '',
+            ],
             'allowlist' => Security::googleDomainAllowlist(),
             'phpVersion' => PHP_VERSION,
             'flashes' => Session::consumeFlashes(),
         ]);
+    }
+
+    public function testGowa(): void
+    {
+        if (!Security::verifyCsrf()) {
+            Response::redirect('/admin/settings');
+        }
+        $cfg = GowaService::config();
+        if (!$cfg['ready']) {
+            Session::flash('error', 'GoWA belum siap: pastikan GOWA_URL, GOWA_PASS, dan WA_ADMIN sudah terisi di .env atau /home/desq9421/apikey/.env.');
+            Response::redirect('/admin/settings');
+        }
+        $res = GowaService::sendText($cfg['wa_admin'], "[Tes Notifikasi] Integrasi GoWA TapReview (Desadroid) berhasil terhubung pada " . date('d M Y H:i') . ' WIB.');
+        Session::flash($res['ok'] ? 'success' : 'error', $res['ok'] ? 'Pesan tes WA berhasil dikirim (' . $res['message'] . ').' : 'Gagal kirim tes WA: ' . $res['message']);
+        Response::redirect('/admin/settings');
     }
 
     public function clearCache(): void

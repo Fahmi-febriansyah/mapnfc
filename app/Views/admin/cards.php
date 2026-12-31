@@ -89,7 +89,12 @@
                         <td>
                             <?php if (!empty($c['business_name'])): ?>
                                 <strong><?= e((string) $c['business_name']) ?></strong>
-                                <div class="form-help"><?= e((string) ($c['owner_name'] ?: '-')) ?></div>
+                                <div class="form-help">
+                                    <?= e((string) ($c['owner_name'] ?: '-')) ?>
+                                    <?php if (!empty($c['reseller_name'])): ?>
+                                        · <span class="badge badge-nfc_qr" style="font-size:10.5px;">Reseller: <?= e((string) $c['reseller_name']) ?></span>
+                                    <?php endif; ?>
+                                </div>
                             <?php else: ?>
                                 <span style="color:var(--text-subtle);">— Belum diaktivasi —</span>
                             <?php endif; ?>
@@ -119,6 +124,7 @@
                     $qs = array_filter([
                         'q' => $filters['q'],
                         'batch_id' => $filters['batch_id'] ?: null,
+                        'reseller_id' => ($filters['reseller_id'] ?? 0) ?: null,
                         'status' => $filters['status'],
                         'card_type' => $filters['card_type'],
                         'mode' => $filters['mode'],

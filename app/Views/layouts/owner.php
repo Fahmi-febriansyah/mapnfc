@@ -35,10 +35,13 @@ $appName = Config::appName();
             </div>
         </div>
     </div>
-    <form method="post" action="<?= e(url('/manage/logout')) ?>">
-        <?= csrf_field() ?>
-        <button type="submit" class="btn btn-secondary btn-sm">Keluar</button>
-    </form>
+    <div class="btn-group">
+        <a class="btn btn-secondary btn-sm" href="<?= e(url('/manage/tickets')) ?>">Bantuan / Tiket</a>
+        <form method="post" action="<?= e(url('/manage/logout')) ?>">
+            <?= csrf_field() ?>
+            <button type="submit" class="btn btn-secondary btn-sm">Keluar</button>
+        </form>
+    </div>
 </header>
 
 <main class="content" style="max-width:980px;">

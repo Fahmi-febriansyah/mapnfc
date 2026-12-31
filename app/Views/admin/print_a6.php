@@ -118,7 +118,8 @@ $pinSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-wid
 $wifiIconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.1" fill="currentColor" stroke="none"/></svg>';
 
 $pkgLabel = $pkg === 1 ? 'Paket 1 · Basic' : ($pkg === 2 ? 'Paket 2 · Hub Lepas' : 'Paket 3 · Full Service');
-$baseUrl = url('/admin/cards/print-a6?id=' . $cardId);
+$baseUrl = !empty($printBaseUrl) ? (string) $printBaseUrl : url('/admin/cards/print-a6?id=' . $cardId);
+$backHref = !empty($backUrl) ? (string) $backUrl : url('/admin/cards/view?id=' . $cardId);
 $buildUrl = static function (array $override) use ($baseUrl, $pkg, $style, $showStore, $showMeta, $showWifi, $showLinks, $showSafe): string {
     $q = array_merge([
         'pkg' => $pkg,
@@ -690,7 +691,7 @@ $buildUrl = static function (array $override) use ($baseUrl, $pkg, $style, $show
         <a class="<?= $showSafe ? 'active' : '' ?>" href="<?= e($buildUrl(['guide' => $showSafe ? '0' : '1'])) ?>">Garis Aman</a>
         <span class="tb-sep"></span>
         <button type="button" class="print-btn" onclick="window.print()">Cetak A6 / PDF</button>
-        <a href="<?= e(url('/admin/cards/view?id=' . $cardId)) ?>">Kembali</a>
+        <a href="<?= e($backHref) ?>">Kembali</a>
     </div>
 </div>
 

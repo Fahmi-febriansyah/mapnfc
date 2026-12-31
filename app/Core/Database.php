@@ -13,7 +13,7 @@ use RuntimeException;
 final class Database
 {
     /** Naikkan nilai ini jika ada perubahan struktur di schema.sql */
-    private const SCHEMA_VERSION = '2026-12-v2';
+    private const SCHEMA_VERSION = '2026-12-v4';
 
     private static ?PDO $pdo = null;
     private static bool $migrated = false;
@@ -113,8 +113,9 @@ final class Database
         }
 
         $required = [
-            'admin_users', 'batches', 'cards', 'card_links', 'card_taps',
+            'admin_users', 'batches', 'resellers', 'cards', 'card_links', 'card_taps',
             'otp_codes', 'rate_limits', 'places_cache', 'api_usage_daily',
+            'support_tickets', 'support_messages',
         ];
         $existing = [];
         try {
@@ -165,6 +166,77 @@ final class Database
         } catch (PDOException $e) {
             $allOk = false;
             Logger::warning('Cek kolom owner_password_hash gagal', ['msg' => $e->getMessage()]);
+        }
+
+        // Pastikan tabel resellers & kolom cards.reseller_id ada pada DB lama (v3)
+        try {
+            $pdo->exec(
+                "CREATE TABLE IF NOT EXISTS `resellers` (
+                    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                    `name` VARCHAR(100) NOT NULL,
+                    `email` VARCHAR(150) NOT NULL,
+                    `password_hash` VARCHAR(255) NOT NULL,
+                    `card_quota` INT UNSIGNED NOT NULL DEFAULT 0,
+                    `used_cards` INT UNSIGNED NOT NULL DEFAULT 0,
+                    `status` ENUM('active', 'suspended') NOT NULL DEFAULT 'active',
+                    `notes` VARCHAR(255) NULL,
+                    `last_login_at` DATETIME NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (`id`),
+                    UNIQUE KEY `uk_reseller_email` (`email`),
+                    KEY `idx_reseller_status` (`status`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            );
+
+            $resCol = $pdo->query("SHOW COLUMNS FROM `cards` LIKE 'reseller_id'");
+            if ($resCol && !$resCol->fetch(PDO::FETCH_ASSOC)) {
+                $pdo->exec('ALTER TABLE `cards` ADD COLUMN `reseller_id` INT UNSIGNED NULL AFTER `owner_password_hash`');
+                $pdo->exec('ALTER TABLE `cards` ADD INDEX `idx_cards_reseller` (`reseller_id`)');
+                Logger::info('Auto-migrate: kolom reseller_id ditambahkan ke tabel cards');
+            }
+        } catch (PDOException $e) {
+            $allOk = false;
+            Logger::warning('Migrasi tabel resellers / reseller_id gagal', ['msg' => $e->getMessage()]);
+        }
+
+        // Pastikan tabel tiket bantuan tersedia pada DB lama (v4)
+        try {
+            $pdo->exec(
+                "CREATE TABLE IF NOT EXISTS `support_tickets` (
+                    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                    `ticket_code` VARCHAR(16) NOT NULL,
+                    `sender_type` ENUM('owner', 'reseller') NOT NULL,
+                    `card_id` BIGINT UNSIGNED NULL,
+                    `reseller_id` INT UNSIGNED NULL,
+                    `subject` VARCHAR(160) NOT NULL,
+                    `category` ENUM('teknis', 'cetak', 'kuota', 'lainnya') NOT NULL DEFAULT 'teknis',
+                    `status` ENUM('open', 'answered', 'closed') NOT NULL DEFAULT 'open',
+                    `last_reply_by` ENUM('owner', 'reseller', 'admin') NOT NULL DEFAULT 'owner',
+                    `last_reply_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (`id`),
+                    UNIQUE KEY `uk_ticket_code` (`ticket_code`),
+                    KEY `idx_tickets_status_time` (`status`, `last_reply_at`),
+                    KEY `idx_tickets_card` (`card_id`),
+                    KEY `idx_tickets_reseller` (`reseller_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            );
+            $pdo->exec(
+                "CREATE TABLE IF NOT EXISTS `support_messages` (
+                    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                    `ticket_id` BIGINT UNSIGNED NOT NULL,
+                    `sender_type` ENUM('owner', 'reseller', 'admin') NOT NULL,
+                    `sender_name` VARCHAR(100) NOT NULL,
+                    `message` TEXT NOT NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (`id`),
+                    KEY `idx_messages_ticket` (`ticket_id`, `id`),
+                    CONSTRAINT `fk_messages_ticket` FOREIGN KEY (`ticket_id`) REFERENCES `support_tickets` (`id`) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            );
+        } catch (PDOException $e) {
+            $allOk = false;
+            Logger::warning('Migrasi tabel support_tickets gagal', ['msg' => $e->getMessage()]);
         }
 
         // Seed admin awal jika tabel masih kosong

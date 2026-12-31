@@ -81,7 +81,7 @@ final class PlacesService
      *
      * @return array{ok: bool, fallback_manual: bool, cached: bool, message: string, results: array<int, array<string, string>>, remaining_today: int}
      */
-    public static function autocomplete(string $rawQuery, string $sessionToken = ''): array
+    public static function autocomplete(string $rawQuery, string $sessionToken = '', string $actorKey = ''): array
     {
         $dailyLimit = max(1, Env::int('PLACES_DAILY_LIMIT', 250));
         $regions = self::regionCodes();
@@ -119,13 +119,14 @@ final class PlacesService
             return self::reply(true, false, true, 'OK (cache)', $cached, self::remainingToday($dailyLimit));
         }
 
-        // Rate-limit per IP (menit & jam) — hanya dihitung saat akan menembak Google API!
+        // Rate-limit per IP / akun aktor (menit & jam) — hanya dihitung saat akan menembak Google API!
         $ipHash = Security::dailyIpHash();
+        $scope = $actorKey !== '' ? hash('sha256', $actorKey . '|' . date('Y-m-d')) : $ipHash;
         $perMin = max(1, Env::int('PLACES_RATE_LIMIT_PER_MIN', 15));
         $perHour = max(1, Env::int('PLACES_RATE_LIMIT_PER_HOUR', 60));
 
-        $minKey = 'places:min:' . $ipHash;
-        $hourKey = 'places:hr:' . $ipHash;
+        $minKey = 'places:min:' . $scope;
+        $hourKey = 'places:hr:' . $scope;
 
         $checkMin = Security::rateLimitCheck($minKey, $perMin, 60);
         if (!$checkMin['allowed']) {

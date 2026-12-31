@@ -21,6 +21,7 @@ final class AdminCardController
 
         $q = trim((string) ($_GET['q'] ?? ''));
         $batchId = (int) ($_GET['batch_id'] ?? 0);
+        $resellerId = (int) ($_GET['reseller_id'] ?? 0);
         $status = (string) ($_GET['status'] ?? '');
         $mode = (string) ($_GET['mode'] ?? '');
         $cardType = (string) ($_GET['card_type'] ?? '');
@@ -37,6 +38,10 @@ final class AdminCardController
         if ($batchId > 0) {
             $where[] = 'c.batch_id = :bid';
             $params[':bid'] = $batchId;
+        }
+        if ($resellerId > 0) {
+            $where[] = 'c.reseller_id = :rid';
+            $params[':rid'] = $resellerId;
         }
         if (in_array($status, ['unclaimed', 'active', 'suspended'], true)) {
             $where[] = 'c.status = :status';
@@ -60,10 +65,11 @@ final class AdminCardController
         $page = min($page, $totalPages);
         $offset = ($page - 1) * $perPage;
 
-        $sql = "SELECT c.*, b.batch_code,
+        $sql = "SELECT c.*, b.batch_code, r.name AS reseller_name,
                        (SELECT COUNT(*) FROM `card_taps` t WHERE t.card_id = c.id) AS total_taps
                 FROM `cards` c
                 INNER JOIN `batches` b ON b.id = c.batch_id
+                LEFT JOIN `resellers` r ON r.id = c.reseller_id
                 {$whereSql}
                 ORDER BY c.id DESC
                 LIMIT {$perPage} OFFSET {$offset}";
@@ -88,6 +94,7 @@ final class AdminCardController
             'filters' => [
                 'q' => $q,
                 'batch_id' => $batchId,
+                'reseller_id' => $resellerId,
                 'status' => $status,
                 'mode' => $mode,
                 'card_type' => $cardType,

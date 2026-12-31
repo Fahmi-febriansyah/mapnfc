@@ -13,13 +13,22 @@ use App\Core\Session;
 Session::start();
 
 // Proteksi berlapis: bukan endpoint publik agar kuota Google Places API tidak disedot bot!
-if (!Session::isAdmin()) {
+$isAdmin = Session::isAdmin();
+$isReseller = Session::isReseller();
+if (!$isAdmin && !$isReseller) {
     Response::json([
         'ok' => false,
         'fallback_manual' => true,
         'message' => 'Sesi tidak sah. Silakan login kembali.',
         'results' => [],
     ], 401);
+}
+
+$actorKey = '';
+if ($isAdmin) {
+    $actorKey = 'admin:' . (int) (Session::admin()['id'] ?? 0);
+} elseif ($isReseller) {
+    $actorKey = 'reseller:' . (int) (Session::reseller()['id'] ?? 0);
 }
 
 if (!Security::isSameOrigin()) {
@@ -59,5 +68,5 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $sessionToken = (string) ($_GET['session_token'] ?? '');
 }
 
-$result = PlacesService::autocomplete($query, $sessionToken);
+$result = PlacesService::autocomplete($query, $sessionToken, $actorKey);
 Response::json($result, $result['ok'] ? 200 : ($result['fallback_manual'] ? 200 : 400));

@@ -7,9 +7,12 @@ use App\Controllers\AdminAuthController;
 use App\Controllers\AdminBatchController;
 use App\Controllers\AdminCardController;
 use App\Controllers\AdminDashboardController;
+use App\Controllers\AdminResellerController;
 use App\Controllers\AdminSettingsController;
 use App\Controllers\OwnerController;
 use App\Controllers\RedirectController;
+use App\Controllers\ResellerController;
+use App\Controllers\TicketController;
 use App\Core\Config;
 use App\Core\Database;
 use App\Core\Logger;
@@ -186,6 +189,46 @@ try {
             exit;
         }
 
+        // Reseller Management (Super Admin)
+        if ($route === '/admin/resellers') {
+            (new AdminResellerController())->index();
+            exit;
+        }
+        if ($route === '/admin/resellers/create' && $method === 'POST') {
+            (new AdminResellerController())->create();
+            exit;
+        }
+        if ($route === '/admin/resellers/quota' && $method === 'POST') {
+            (new AdminResellerController())->adjustQuota();
+            exit;
+        }
+        if ($route === '/admin/resellers/toggle' && $method === 'POST') {
+            (new AdminResellerController())->toggleStatus();
+            exit;
+        }
+        if ($route === '/admin/resellers/password' && $method === 'POST') {
+            (new AdminResellerController())->resetPassword();
+            exit;
+        }
+
+        // Tiket Bantuan (Admin Inbox)
+        if ($route === '/admin/tickets') {
+            (new TicketController())->adminIndex();
+            exit;
+        }
+        if ($route === '/admin/tickets/view') {
+            (new TicketController())->adminShow();
+            exit;
+        }
+        if ($route === '/admin/tickets/reply' && $method === 'POST') {
+            (new TicketController())->adminReply();
+            exit;
+        }
+        if ($route === '/admin/tickets/status' && $method === 'POST') {
+            (new TicketController())->adminStatus();
+            exit;
+        }
+
         // Settings & Integrasi
         if ($route === '/admin/settings') {
             (new AdminSettingsController())->index();
@@ -193,6 +236,10 @@ try {
         }
         if ($route === '/admin/settings/clear-cache' && $method === 'POST') {
             (new AdminSettingsController())->clearCache();
+            exit;
+        }
+        if ($route === '/admin/settings/test-gowa' && $method === 'POST') {
+            (new AdminSettingsController())->testGowa();
             exit;
         }
         if ($route === '/admin/settings/password' && $method === 'POST') {
@@ -209,6 +256,100 @@ try {
             }
             $q = (string) ($_POST['q'] ?? '');
             Response::json(PlacesService::autocomplete($q, (string) ($_POST['session_token'] ?? '')));
+        }
+    }
+
+    // ---- Portal Reseller (/reseller) — 100% terpisah dari /admin ----
+    if ($route === '/reseller/login') {
+        $ctrl = new ResellerController();
+        if ($method === 'POST') {
+            $ctrl->login();
+        }
+        $ctrl->showLogin();
+        exit;
+    }
+    if ($route === '/reseller/logout' && $method === 'POST') {
+        (new ResellerController())->logout();
+        exit;
+    }
+    if ($route === '/reseller' || strpos($route, '/reseller/') === 0) {
+        $ctrl = new ResellerController();
+        if ($route === '/reseller') {
+            $ctrl->dashboard();
+            exit;
+        }
+        if ($route === '/reseller/cards') {
+            $ctrl->cards();
+            exit;
+        }
+        if ($route === '/reseller/cards/create') {
+            if ($method === 'POST') {
+                $ctrl->storeCard();
+            }
+            $ctrl->createForm();
+            exit;
+        }
+        if ($route === '/reseller/cards/view') {
+            $ctrl->showCard();
+            exit;
+        }
+        if ($route === '/reseller/cards/edit') {
+            if ($method === 'POST') {
+                $ctrl->updateCard();
+            }
+            $ctrl->editCard();
+            exit;
+        }
+        if ($route === '/reseller/cards/qr') {
+            $ctrl->qrSvg();
+            exit;
+        }
+        if ($route === '/reseller/cards/print') {
+            $ctrl->printSingle();
+            exit;
+        }
+        if ($route === '/reseller/cards/print-a6') {
+            $ctrl->printA6();
+            exit;
+        }
+        if ($route === '/reseller/cards/links/add' && $method === 'POST') {
+            $ctrl->addLink();
+            exit;
+        }
+        if ($route === '/reseller/cards/links/toggle' && $method === 'POST') {
+            $ctrl->toggleLink();
+            exit;
+        }
+        if ($route === '/reseller/cards/links/delete' && $method === 'POST') {
+            $ctrl->deleteLink();
+            exit;
+        }
+        if ($route === '/reseller/cards/owner-password' && $method === 'POST') {
+            $ctrl->setOwnerPassword();
+            exit;
+        }
+        if ($route === '/reseller/password') {
+            if ($method === 'POST') {
+                $ctrl->changePassword();
+            }
+            $ctrl->passwordForm();
+            exit;
+        }
+        if ($route === '/reseller/tickets') {
+            (new TicketController())->resellerIndex();
+            exit;
+        }
+        if ($route === '/reseller/tickets/create' && $method === 'POST') {
+            (new TicketController())->resellerCreate();
+            exit;
+        }
+        if ($route === '/reseller/tickets/view') {
+            (new TicketController())->resellerShow();
+            exit;
+        }
+        if ($route === '/reseller/tickets/reply' && $method === 'POST') {
+            (new TicketController())->resellerReply();
+            exit;
         }
     }
 
@@ -249,6 +390,22 @@ try {
         }
         if ($route === '/manage/password' && $method === 'POST') {
             $ctrl->changePassword();
+            exit;
+        }
+        if ($route === '/manage/tickets') {
+            (new TicketController())->ownerIndex();
+            exit;
+        }
+        if ($route === '/manage/tickets/create' && $method === 'POST') {
+            (new TicketController())->ownerCreate();
+            exit;
+        }
+        if ($route === '/manage/tickets/view') {
+            (new TicketController())->ownerShow();
+            exit;
+        }
+        if ($route === '/manage/tickets/reply' && $method === 'POST') {
+            (new TicketController())->ownerReply();
             exit;
         }
     }

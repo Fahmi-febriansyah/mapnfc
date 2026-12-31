@@ -32,6 +32,22 @@ CREATE TABLE IF NOT EXISTS `batches` (
     CONSTRAINT `fk_batches_admin` FOREIGN KEY (`created_by`) REFERENCES `admin_users` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE IF NOT EXISTS `resellers` (
+    `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `name` VARCHAR(100) NOT NULL,
+    `email` VARCHAR(150) NOT NULL,
+    `password_hash` VARCHAR(255) NOT NULL,
+    `card_quota` INT UNSIGNED NOT NULL DEFAULT 0,
+    `used_cards` INT UNSIGNED NOT NULL DEFAULT 0,
+    `status` ENUM('active', 'suspended') NOT NULL DEFAULT 'active',
+    `notes` VARCHAR(255) NULL,
+    `last_login_at` DATETIME NULL,
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_reseller_email` (`email`),
+    KEY `idx_reseller_status` (`status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `cards` (
     `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     `batch_id` INT UNSIGNED NOT NULL,
@@ -53,6 +69,7 @@ CREATE TABLE IF NOT EXISTS `cards` (
     `owner_wa` VARCHAR(24) NULL,
     `owner_email` VARCHAR(150) NULL,
     `owner_password_hash` VARCHAR(255) NULL,
+    `reseller_id` INT UNSIGNED NULL,
     `plan` ENUM('basic', 'pro') NOT NULL DEFAULT 'basic',
     `activated_at` DATETIME NULL,
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -63,7 +80,9 @@ CREATE TABLE IF NOT EXISTS `cards` (
     KEY `idx_cards_status` (`status`),
     KEY `idx_cards_mode` (`mode`),
     KEY `idx_cards_owner_wa` (`owner_wa`),
-    CONSTRAINT `fk_cards_batch` FOREIGN KEY (`batch_id`) REFERENCES `batches` (`id`) ON DELETE CASCADE
+    KEY `idx_cards_reseller` (`reseller_id`),
+    CONSTRAINT `fk_cards_batch` FOREIGN KEY (`batch_id`) REFERENCES `batches` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `fk_cards_reseller` FOREIGN KEY (`reseller_id`) REFERENCES `resellers` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `card_links` (
@@ -146,4 +165,37 @@ CREATE TABLE IF NOT EXISTS `api_usage_daily` (
     `cache_hits` INT UNSIGNED NOT NULL DEFAULT 0,
     `blocked_hits` INT UNSIGNED NOT NULL DEFAULT 0,
     PRIMARY KEY (`usage_date`, `service`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `support_tickets` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `ticket_code` VARCHAR(16) NOT NULL,
+    `sender_type` ENUM('owner', 'reseller') NOT NULL,
+    `card_id` BIGINT UNSIGNED NULL,
+    `reseller_id` INT UNSIGNED NULL,
+    `subject` VARCHAR(160) NOT NULL,
+    `category` ENUM('teknis', 'cetak', 'kuota', 'lainnya') NOT NULL DEFAULT 'teknis',
+    `status` ENUM('open', 'answered', 'closed') NOT NULL DEFAULT 'open',
+    `last_reply_by` ENUM('owner', 'reseller', 'admin') NOT NULL DEFAULT 'owner',
+    `last_reply_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    UNIQUE KEY `uk_ticket_code` (`ticket_code`),
+    KEY `idx_tickets_status_time` (`status`, `last_reply_at`),
+    KEY `idx_tickets_card` (`card_id`),
+    KEY `idx_tickets_reseller` (`reseller_id`),
+    CONSTRAINT `fk_tickets_card` FOREIGN KEY (`card_id`) REFERENCES `cards` (`id`) ON DELETE SET NULL,
+    CONSTRAINT `fk_tickets_reseller` FOREIGN KEY (`reseller_id`) REFERENCES `resellers` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `support_messages` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `ticket_id` BIGINT UNSIGNED NOT NULL,
+    `sender_type` ENUM('owner', 'reseller', 'admin') NOT NULL,
+    `sender_name` VARCHAR(100) NOT NULL,
+    `message` TEXT NOT NULL,
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_messages_ticket` (`ticket_id`, `id`),
+    CONSTRAINT `fk_messages_ticket` FOREIGN KEY (`ticket_id`) REFERENCES `support_tickets` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

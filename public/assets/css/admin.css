@@ -639,6 +639,60 @@ textarea.form-control { min-height: 86px; resize: vertical; }
 .kv-key { color: var(--text-subtle); }
 .kv-val { font-weight: 600; text-align: right; word-break: break-word; }
 
+/* ---- Ticket Thread (non-realtime support chat) ---- */
+.ticket-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.ticket-msg {
+  max-width: 82%;
+  padding: 13px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+.ticket-msg.from-me {
+  align-self: flex-end;
+  background: #edf7df;
+  border-color: #c5e39b;
+}
+.ticket-msg.from-admin {
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+.ticket-msg.from-admin.from-me {
+  background: #13342a;
+  border-color: #13342a;
+  color: #ffffff;
+}
+.ticket-msg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  margin-bottom: 6px;
+  opacity: 0.78;
+}
+.ticket-msg-body {
+  font-size: 14px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.nav-badge {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: #ef4444;
+  color: #fff;
+}
+
 /* ---- Responsive ---- */
 @media (max-width: 1024px) {
   .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

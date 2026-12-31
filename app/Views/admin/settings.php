@@ -69,9 +69,40 @@ $barClass = $dailyPct >= 85 ? 'danger' : ($dailyPct >= 60 ? 'warning' : 'success
         </div>
 
         <div class="kv-list" style="margin-bottom:16px;">
+            <div class="kv-row">
+                <span class="kv-key">Notifikasi WA Tiket (GoWA)</span>
+                <span class="kv-val">
+                    <?php if (!empty($gowaCfg['ready'])): ?>
+                        <span class="badge badge-active">Siap (Basic Auth)</span>
+                    <?php else: ?>
+                        <span class="badge badge-unclaimed">Belum Lengkap</span>
+                    <?php endif; ?>
+                </span>
+            </div>
+            <?php if (!empty($gowaCfg['base_url'])): ?>
+                <div class="kv-row"><span class="kv-key">Server GoWA</span><span class="kv-val mono" style="font-size:12px;"><?= e((string) $gowaCfg['base_url']) ?></span></div>
+            <?php endif; ?>
+            <?php if (!empty($gowaCfg['wa_admin'])): ?>
+                <div class="kv-row"><span class="kv-key">WA Penerima Notif</span><span class="kv-val mono" style="font-size:12px;"><?= e((string) $gowaCfg['wa_admin']) ?></span></div>
+            <?php endif; ?>
             <div class="kv-row"><span class="kv-key">Versi PHP</span><span class="kv-val mono"><?= e($phpVersion) ?></span></div>
             <div class="kv-row"><span class="kv-key">Timezone Aplikasi</span><span class="kv-val mono"><?= e(date_default_timezone_get()) ?></span></div>
             <div class="kv-row"><span class="kv-key">Proteksi .env / logs / DB</span><span class="kv-val"><span class="badge badge-active">.htaccess Aktif</span></span></div>
+        </div>
+
+        <div style="background:var(--surface-alt);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:14px;">
+            <form method="post" action="<?= e(url('/admin/settings/test-gowa')) ?>" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+                <?= csrf_field() ?>
+                <div style="min-width:0;">
+                    <strong style="font-size:13px;">Tes Koneksi WhatsApp GoWA</strong>
+                    <div class="form-help">
+                        <?= !empty($gowaCfg['ready'])
+                            ? 'Kirim pesan percobaan ke ' . e((string) $gowaCfg['wa_admin']) . '.'
+                            : 'Isi GOWA_URL, GOWA_PASS, dan WA_ADMIN di .env dulu.' ?>
+                    </div>
+                </div>
+                <button type="submit" class="btn <?= !empty($gowaCfg['ready']) ? 'btn-success' : 'btn-secondary' ?> btn-sm">Tes Kirim WA</button>
+            </form>
         </div>
 
         <div class="form-group" style="margin-bottom:0;">
