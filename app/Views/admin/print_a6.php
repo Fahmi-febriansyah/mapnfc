@@ -34,6 +34,8 @@ $style = in_array((string) ($_GET['style'] ?? $defaultStyle), ['google', 'forest
 $showStore = (($_GET['store'] ?? ($pkg === 1 ? '0' : '1')) === '1') && $storeName !== '';
 $showMeta = (($_GET['meta'] ?? ($pkg === 3 ? '1' : '0')) === '1') && ($address !== '' || $bio !== '');
 $showSafe = (($_GET['guide'] ?? '0') === '1');
+$layout = ((string) ($_GET['layout'] ?? 'a6') === 'a4') ? 'a4' : 'a6';
+$showCut = ($layout === 'a4') && (($_GET['cut'] ?? '1') === '1');
 
 // Fitur nyata yang benar-benar ada (Paket 1 selalu bersih tanpa Wi-Fi & tanpa daftar link!)
 $canShowWifi = ($pkg >= 2) && ($wifiSsid !== '');
@@ -92,14 +94,15 @@ $wifiQrSvg = $showWifi
     ? QrCode::svg(QrCode::wifiPayload($wifiSsid, $wifiPass), 180, 2, $qrColor, '#ffffff')
     : '';
 
+$isDense = ($pkg === 3 && $showWifi) || ($showWifi && $showLinks && $showMeta);
 // Ukuran QR presisi agar tidak pernah menumpuk teks di A6 (105x148mm)
 if ($ctype === 'qr_only') {
     $isCrowded = ($pkg === 3) || $showMeta || $showWifi || ($showLinks && $showStore);
-    $qrMm = $isCrowded ? ($showWifi ? '26mm' : '31mm') : '39mm';
+    $qrMm = $isCrowded ? ($showWifi ? '23.5mm' : '30mm') : '39mm';
 } else {
-    $qrMm = $showWifi ? '24mm' : ($pkg === 1 ? '28.5mm' : '26.5mm');
+    $qrMm = $isDense ? '22mm' : ($showWifi ? '24mm' : ($pkg === 1 ? '28.5mm' : '26.5mm'));
 }
-$tapBoxMm = ($ctype === 'nfc_only') ? '38mm' : ($showWifi ? '26mm' : '30mm');
+$tapBoxMm = ($ctype === 'nfc_only') ? '38mm' : ($isDense ? '24mm' : ($showWifi ? '26mm' : '30mm'));
 $nfcIconUrl = url('/public/assets/img/nfc-tap-icon.png');
 
 $googleGSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29a7.18 7.18 0 0 1 0-4.58V6.62H1.29a12 12 0 0 0 0 10.76l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>';
@@ -118,15 +121,17 @@ $wifiIconSvg = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 $pkgLabel = $pkg === 1 ? 'Paket 1 · Basic' : ($pkg === 2 ? 'Paket 2 · Hub Lepas' : 'Paket 3 · Full Service');
 $baseUrl = !empty($printBaseUrl) ? (string) $printBaseUrl : url('/admin/cards/print-a6?id=' . $cardId);
 $backHref = !empty($backUrl) ? (string) $backUrl : url('/admin/cards/view?id=' . $cardId);
-$buildUrl = static function (array $override) use ($baseUrl, $pkg, $style, $showStore, $showMeta, $showWifi, $showLinks, $showSafe): string {
+$buildUrl = static function (array $override) use ($baseUrl, $pkg, $style, $showStore, $showMeta, $showWifi, $showLinks, $showSafe, $layout, $showCut): string {
     $q = array_merge([
         'pkg' => $pkg,
         'style' => $style,
+        'layout' => $layout,
         'store' => $showStore ? '1' : '0',
         'meta' => $showMeta ? '1' : '0',
         'wifi' => $showWifi ? '1' : '0',
         'links' => $showLinks ? '1' : '0',
         'guide' => $showSafe ? '1' : '0',
+        'cut' => $showCut ? '1' : '0',
     ], $override);
     return $baseUrl . '&' . http_build_query($q);
 };
@@ -261,7 +266,7 @@ $buildUrl = static function (array $override) use ($baseUrl, $pkg, $style, $show
             flex: 1;
             background: #ffffff;
             border-radius: 5.5mm;
-            padding: 5.5mm 4.5mm 4mm;
+            padding: <?= $isDense ? '4mm 4.5mm 3mm' : '5.5mm 4.5mm 4mm' ?>;
             display: flex;
             flex-direction: column;
             align-items: center;
@@ -368,12 +373,12 @@ $buildUrl = static function (array $override) use ($baseUrl, $pkg, $style, $show
         .style-charcoal .pkg-badge { color: var(--accent); }
 
         .big-g {
-            width: <?= $pkg === 1 ? '14.5mm' : '11.5mm' ?>;
-            height: <?= $pkg === 1 ? '14.5mm' : '11.5mm' ?>;
+            width: <?= $pkg === 1 ? '14.5mm' : ($isDense ? '9.5mm' : '11.5mm') ?>;
+            height: <?= $pkg === 1 ? '14.5mm' : ($isDense ? '9.5mm' : '11.5mm') ?>;
             display: flex;
             align-items: center;
             justify-content: center;
-            margin-bottom: <?= $pkg === 1 ? '2.8mm' : '2mm' ?>;
+            margin-bottom: <?= $pkg === 1 ? '2.8mm' : ($isDense ? '1.4mm' : '2mm') ?>;
             flex-shrink: 0;
         }
         .big-g svg { width: 100%; height: 100%; display: block; }
@@ -530,15 +535,15 @@ $buildUrl = static function (array $override) use ($baseUrl, $pkg, $style, $show
             width: 100%;
             display: flex;
             flex-direction: column;
-            gap: 2mm;
-            margin-bottom: 3mm;
+            gap: <?= $isDense ? '1.4mm' : '2mm' ?>;
+            margin-bottom: <?= $isDense ? '2mm' : '3mm' ?>;
             flex-shrink: 0;
         }
         .wifi-box {
             display: flex;
             align-items: center;
             gap: 2.8mm;
-            padding: 2.2mm 3mm;
+            padding: <?= $isDense ? '1.7mm 2.6mm' : '2.2mm 3mm' ?>;
             border-radius: 3mm;
             background: var(--soft);
             border: 0.3mm solid var(--line);
@@ -551,7 +556,7 @@ $buildUrl = static function (array $override) use ($baseUrl, $pkg, $style, $show
             padding: 1mm;
             flex-shrink: 0;
         }
-        .wifi-qr-mini svg { width: 13.5mm; height: 13.5mm; display: block; }
+        .wifi-qr-mini svg { width: <?= $isDense ? '11.5mm' : '13.5mm' ?>; height: <?= $isDense ? '11.5mm' : '13.5mm' ?>; display: block; }
         .wifi-meta { min-width: 0; flex: 1; }
         .wifi-kicker {
             display: inline-flex;
@@ -635,15 +640,54 @@ $buildUrl = static function (array $override) use ($baseUrl, $pkg, $style, $show
             border-radius: 1.2mm;
         }
 
-        /* ---- EXACT A6 PRINT RULES ---- */
+        /* ---- A4 4-UP SHEET (2 x 2 A6 on 210mm x 297mm A4 Portrait) ---- */
+        .a4-sheet {
+            position: relative;
+            width: 210mm;
+            height: 297mm;
+            display: grid;
+            grid-template-columns: 105mm 105mm;
+            grid-template-rows: 148.5mm 148.5mm;
+            background: #ffffff;
+            overflow: hidden;
+            box-shadow: 0 22px 60px rgba(15, 23, 42, 0.22);
+        }
+        .a4-sheet .a6-page {
+            width: 105mm;
+            height: 148.5mm;
+            box-shadow: none;
+            margin: 0;
+        }
+        .a4-cut-v,
+        .a4-cut-h {
+            position: absolute;
+            pointer-events: none;
+            z-index: 30;
+        }
+        .a4-cut-v {
+            top: 0;
+            bottom: 0;
+            left: 105mm;
+            width: 0;
+            border-left: 0.3mm dashed rgba(15, 23, 42, 0.42);
+        }
+        .a4-cut-h {
+            left: 0;
+            right: 0;
+            top: 148.5mm;
+            height: 0;
+            border-top: 0.3mm dashed rgba(15, 23, 42, 0.42);
+        }
+
+        /* ---- EXACT PRINT RULES (A6 single OR A4 4-up) ---- */
         @page {
-            size: 105mm 148mm;
+            size: <?= $layout === 'a4' ? '210mm 297mm' : '105mm 148mm' ?>;
             margin: 0;
         }
         @media print {
             html, body {
-                width: 105mm;
-                height: 148mm;
+                width: <?= $layout === 'a4' ? '210mm' : '105mm' ?>;
+                height: <?= $layout === 'a4' ? '297mm' : '148mm' ?>;
                 margin: 0;
                 padding: 0;
                 background: #fff;
@@ -654,7 +698,15 @@ $buildUrl = static function (array $override) use ($baseUrl, $pkg, $style, $show
                 box-shadow: none;
                 margin: 0;
                 width: 105mm;
-                height: 148mm;
+                height: <?= $layout === 'a4' ? '148.5mm' : '148mm' ?>;
+                page-break-after: avoid;
+                break-after: avoid;
+            }
+            .a4-sheet {
+                box-shadow: none;
+                margin: 0;
+                width: 210mm;
+                height: 297mm;
                 page-break-after: avoid;
                 break-after: avoid;
             }
@@ -664,10 +716,13 @@ $buildUrl = static function (array $override) use ($baseUrl, $pkg, $style, $show
 <body>
 <div class="toolbar">
     <div class="toolbar-info">
-        <strong>Print Stand A6 (105 × 148 mm) — <?= e($pkgLabel) ?></strong>
+        <strong><?= $layout === 'a4' ? 'Print 4× Stand A6 di Kertas A4 (210 × 297 mm)' : 'Print Stand A6 (105 × 148 mm)' ?> — <?= e($pkgLabel) ?></strong>
         <span>Auto-deteksi: <?= $autoPkg === 1 ? 'Direct Google Review' : ($autoPkg === 2 ? 'Hub Jual Lepas' : 'Full Service (/manage aktif)') ?> · Kode <?= e($code) ?></span>
     </div>
     <div class="toolbar-controls">
+        <a class="<?= $layout === 'a6' ? 'active' : '' ?>" href="<?= e($buildUrl(['layout' => 'a6'])) ?>">1× A6</a>
+        <a class="<?= $layout === 'a4' ? 'active' : '' ?>" href="<?= e($buildUrl(['layout' => 'a4', 'cut' => '1'])) ?>">4× di A4</a>
+        <span class="tb-sep"></span>
         <a class="<?= $pkg === 1 ? 'active' : '' ?>" href="<?= e($buildUrl(['pkg' => 1, 'style' => 'google', 'wifi' => '0', 'links' => '0'])) ?>">Paket 1: Basic</a>
         <a class="<?= $pkg === 2 ? 'active' : '' ?>" href="<?= e($buildUrl(['pkg' => 2, 'style' => 'google'])) ?>">Paket 2: Hub</a>
         <a class="<?= $pkg === 3 ? 'active' : '' ?>" href="<?= e($buildUrl(['pkg' => 3, 'style' => 'forest', 'store' => '1'])) ?>">Paket 3: Full</a>
@@ -686,14 +741,19 @@ $buildUrl = static function (array $override) use ($baseUrl, $pkg, $style, $show
         <?php if ($canShowLinks): ?>
             <a class="<?= $showLinks ? 'active' : '' ?>" href="<?= e($buildUrl(['links' => $showLinks ? '0' : '1'])) ?>">Info Tautan</a>
         <?php endif; ?>
+        <?php if ($layout === 'a4'): ?>
+            <a class="<?= $showCut ? 'active' : '' ?>" href="<?= e($buildUrl(['cut' => $showCut ? '0' : '1'])) ?>">Garis Potong</a>
+        <?php endif; ?>
         <a class="<?= $showSafe ? 'active' : '' ?>" href="<?= e($buildUrl(['guide' => $showSafe ? '0' : '1'])) ?>">Garis Aman</a>
         <span class="tb-sep"></span>
-        <button type="button" class="print-btn" onclick="window.print()">Cetak A6 / PDF</button>
+        <button type="button" class="print-btn" onclick="window.print()"><?= $layout === 'a4' ? 'Cetak A4 (4×) / PDF' : 'Cetak A6 / PDF' ?></button>
         <a href="<?= e($backHref) ?>">Kembali</a>
     </div>
 </div>
 
-<div class="stage">
+<?php
+ob_start();
+?>
     <div class="a6-page style-<?= e($style) ?><?= $showSafe ? ' show-guide' : '' ?>">
         <?php if ($style === 'google'): ?>
             <div class="g-frame-bg" aria-hidden="true">
@@ -783,10 +843,28 @@ $buildUrl = static function (array $override) use ($baseUrl, $pkg, $style, $show
             </footer>
         </div>
     </div>
+<?php
+$cardHtml = (string) ob_get_clean();
+?>
 
-    <p class="tip">
-        Saat mencetak: kertas <strong>A6 (105 × 148 mm)</strong>, skala <strong>100%</strong>, margin <strong>None</strong>, centang <strong>Background graphics</strong> agar warna bingkai tercetak penuh.
-    </p>
+<div class="stage">
+    <?php if ($layout === 'a4'): ?>
+        <div class="a4-sheet">
+            <?php if ($showCut): ?>
+                <div class="a4-cut-v" aria-hidden="true"></div>
+                <div class="a4-cut-h" aria-hidden="true"></div>
+            <?php endif; ?>
+            <?= $cardHtml . $cardHtml . $cardHtml . $cardHtml ?>
+        </div>
+        <p class="tip">
+            Saat mencetak: kertas <strong>A4 Portrait (210 × 297 mm)</strong>, skala <strong>100%</strong>, margin <strong>None</strong>, centang <strong>Background graphics</strong>. Potong lurus tepat di garis putus-putus tengah untuk menghasilkan <strong>4 stand A6 (105 × 148,5 mm)</strong>.
+        </p>
+    <?php else: ?>
+        <?= $cardHtml ?>
+        <p class="tip">
+            Saat mencetak: kertas <strong>A6 (105 × 148 mm)</strong>, skala <strong>100%</strong>, margin <strong>None</strong>, centang <strong>Background graphics</strong> agar warna bingkai tercetak penuh.
+        </p>
+    <?php endif; ?>
 </div>
 </body>
 </html>
