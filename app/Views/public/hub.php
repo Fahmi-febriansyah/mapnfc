@@ -75,24 +75,32 @@ $googleGSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" 
                     <?php endif; ?>
                 </div>
 
-                <h1 class="hero-title"><?= e($businessName) ?><span class="hero-dot">.</span></h1>
+                <div class="hero-body">
+                    <div class="hero-copy">
+                        <h1 class="hero-title"><?= e($businessName) ?><span class="hero-dot">.</span></h1>
 
-                <?php if ($address !== '' || $bio !== ''): ?>
-                    <div class="hero-meta">
-                        <?php if ($address !== ''): ?>
-                            <div class="hero-meta-row">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
-                                <span><?= e($address) ?></span>
-                            </div>
-                        <?php endif; ?>
-                        <?php if ($bio !== ''): ?>
-                            <div class="hero-meta-row">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
-                                <span><?= e($bio) ?></span>
+                        <?php if ($address !== '' || $bio !== ''): ?>
+                            <div class="hero-meta">
+                                <?php if ($address !== ''): ?>
+                                    <div class="hero-meta-row">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 10c0 7-9 13-9 13S3 17 3 10a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
+                                        <span><?= e($address) ?></span>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if ($bio !== ''): ?>
+                                    <div class="hero-meta-row">
+                                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                                        <span><?= e($bio) ?></span>
+                                    </div>
+                                <?php endif; ?>
                             </div>
                         <?php endif; ?>
                     </div>
-                <?php endif; ?>
+
+                    <div class="hero-mascot" aria-hidden="true">
+                        <img src="<?= e(Config::asset('/public/assets/img/desadroid-mascot.png')) ?>" alt="" width="96" height="109" loading="eager">
+                    </div>
+                </div>
             </div>
         </section>
 
