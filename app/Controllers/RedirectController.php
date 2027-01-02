@@ -5,7 +5,9 @@ namespace App\Controllers;
 
 use App\Core\Config;
 use App\Core\Database;
+use App\Core\FeedbackUpload;
 use App\Core\Logger;
+use App\Core\Package;
 use App\Core\Response;
 use App\Core\Security;
 use PDO;
@@ -90,8 +92,11 @@ final class RedirectController
         // Catat analitik tap (kecuali bot yang sudah difilter di atas)
         $this->logTap($pdo, (int) $card['id'], $source, $userAgent);
 
-        // Mode Mini Hub
-        if ((string) $card['mode'] === 'hub') {
+        // Mode Mini Hub (strictly disallowed for Paket 1 / Basic!)
+        $plan = Package::normalize((string) ($card['plan'] ?? 'basic'));
+        $effectiveMode = Package::enforceMode($plan, (string) $card['mode']);
+
+        if ($effectiveMode === 'hub') {
             $lStmt = $pdo->prepare(
                 'SELECT `id`, `type`, `label`, `url`, `click_count`
                  FROM `card_links`
@@ -195,7 +200,13 @@ final class RedirectController
             }
         }
 
-        // Ambil input dari JSON body atau form POST biasa
+        // Tolak early jika Content-Length melebihi batas upload + overhead form (~3.5 MB)
+        $contentLength = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
+        if ($contentLength > 3670016) {
+            $respond(false, 'Ukuran data terlalu besar. Maksimal foto 2 MB.', 413);
+        }
+
+        // Ambil input dari JSON body atau form/multipart POST
         $input = $_POST;
         if (strpos(strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json') !== false) {
             $rawBody = file_get_contents('php://input');
@@ -216,16 +227,16 @@ final class RedirectController
         }
 
         $pdo = Database::pdo();
-        $stmt = $pdo->prepare("SELECT `id`, `business_name`, `status`, `mode`, `owner_password_hash` FROM `cards` WHERE `code` = :code LIMIT 1");
+        $stmt = $pdo->prepare("SELECT `id`, `business_name`, `status`, `mode`, `plan` FROM `cards` WHERE `code` = :code LIMIT 1");
         $stmt->execute([':code' => $code]);
         $card = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if (!$card || (string) $card['status'] !== 'active') {
             $respond(false, 'Kartu tidak aktif atau tidak ditemukan.', 404);
         }
-        // Form masukan DB & dashboard /manage khusus Paket 3 (Full Service / Pro)
-        if (empty($card['owner_password_hash'])) {
-            $respond(false, 'Fitur form masukan hanya tersedia untuk paket Full Service (Pro).', 403);
+        // Form masukan DB & upload foto strictly khusus Paket 3 (Pro / Full Service)
+        if (!Package::allowsManage((string) ($card['plan'] ?? 'basic'))) {
+            $respond(false, 'Fitur form masukan hanya tersedia untuk Paket 3 (Pro).', 403);
         }
 
         $cardId = (int) $card['id'];
@@ -252,17 +263,41 @@ final class RedirectController
             $message = mb_substr($message, 0, 1000, 'UTF-8');
         }
 
-        $pdo->prepare(
-            'INSERT INTO `card_feedbacks` (`card_id`, `rating`, `customer_name`, `customer_contact`, `message`, `is_read`, `ip_hash`, `created_at`)
-             VALUES (:cid, :rating, :cname, :ccontact, :msg, 0, :iph, NOW())'
-        )->execute([
-            ':cid' => $cardId,
-            ':rating' => $rating,
-            ':cname' => $customerName !== '' ? mb_substr($customerName, 0, 80, 'UTF-8') : null,
-            ':ccontact' => $customerContact !== '' ? mb_substr($customerContact, 0, 120, 'UTF-8') : null,
-            ':msg' => $message,
-            ':iph' => $ipHash,
-        ]);
+        // Upload foto lampiran opsional (hardened validation)
+        $attachmentFile = null;
+        $attachmentMime = null;
+        if (isset($_FILES['attachment']) && is_array($_FILES['attachment'])) {
+            $fileErr = (int) ($_FILES['attachment']['error'] ?? UPLOAD_ERR_NO_FILE);
+            if ($fileErr !== UPLOAD_ERR_NO_FILE) {
+                $up = FeedbackUpload::save($_FILES['attachment']);
+                if (!$up['ok']) {
+                    $respond(false, (string) ($up['error'] ?? 'Foto tidak valid.'), 422);
+                }
+                $attachmentFile = (string) $up['filename'];
+                $attachmentMime = (string) $up['mime'];
+            }
+        }
+
+        try {
+            $pdo->prepare(
+                'INSERT INTO `card_feedbacks` (
+                    `card_id`, `rating`, `customer_name`, `customer_contact`, `message`,
+                    `attachment_file`, `attachment_mime`, `is_read`, `ip_hash`, `created_at`
+                 ) VALUES (:cid, :rating, :cname, :ccontact, :msg, :afile, :amime, 0, :iph, NOW())'
+            )->execute([
+                ':cid' => $cardId,
+                ':rating' => $rating,
+                ':cname' => $customerName !== '' ? mb_substr($customerName, 0, 80, 'UTF-8') : null,
+                ':ccontact' => $customerContact !== '' ? mb_substr($customerContact, 0, 120, 'UTF-8') : null,
+                ':msg' => $message,
+                ':afile' => $attachmentFile,
+                ':amime' => $attachmentMime,
+                ':iph' => $ipHash,
+            ]);
+        } catch (\Throwable $e) {
+            FeedbackUpload::delete($attachmentFile);
+            throw $e;
+        }
 
         Security::rateLimitHit($rlKey, 5, 900, 900);
         $respond(true, 'Terima kasih! Masukan Anda sudah diterima oleh pemilik ' . ((string) ($card['business_name'] ?: 'toko')) . '.');

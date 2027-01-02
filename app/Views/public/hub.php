@@ -1,5 +1,6 @@
 <?php
 use App\Core\Config;
+use App\Core\Package;
 use App\Core\QrCode;
 use App\Core\Security;
 
@@ -71,8 +72,8 @@ if ($rawOwnerEmail !== '' && filter_var($rawOwnerEmail, FILTER_VALIDATE_EMAIL)) 
     $ownerEmail = $rawOwnerEmail;
 }
 
-// Form masukan tersimpan ke DB & dashboard /manage khusus Paket 3 (Pro / Full Service)
-$isProFeedback = !empty($card['owner_password_hash']);
+// Form masukan tersimpan ke DB & upload foto khusus Paket 3 (Pro / Full Service)
+$isProFeedback = Package::allowsManage((string) ($card['plan'] ?? 'basic'));
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -190,7 +191,7 @@ $isProFeedback = !empty($card['owner_password_hash']);
                 </div>
 
                 <?php if ($isProFeedback): ?>
-                    <form id="feedbackForm" action="<?= e(url('/r/' . $code . '/feedback')) ?>" method="post" novalidate>
+                    <form id="feedbackForm" action="<?= e(url('/r/' . $code . '/feedback')) ?>" method="post" enctype="multipart/form-data" novalidate>
                         <!-- Honeypot anti-bot -->
                         <input type="text" name="website_hp" id="feedbackHp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;height:0;width:0;" aria-hidden="true">
 
@@ -210,6 +211,18 @@ $isProFeedback = !empty($card['owner_password_hash']);
                             placeholder="Ceritakan apa yang perlu kami perbaiki..."
                             required
                         ></textarea>
+
+                        <div class="upload-box" id="uploadBox">
+                            <label class="upload-trigger" for="feedbackFile">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                                <span id="uploadLabel">Tambah foto bukti (opsional · JPG/PNG/WebP maks. 2 MB)</span>
+                            </label>
+                            <input type="file" id="feedbackFile" name="attachment" accept="image/jpeg,image/png,image/webp" hidden>
+                            <div class="upload-preview" id="uploadPreview" hidden>
+                                <img id="uploadPreviewImg" src="" alt="Preview foto">
+                                <button type="button" class="upload-remove-btn" id="uploadRemoveBtn" aria-label="Hapus foto">&times;</button>
+                            </div>
+                        </div>
 
                         <div class="feedback-alert" id="feedbackAlert" hidden></div>
 
@@ -363,6 +376,11 @@ $isProFeedback = !empty($card['owner_password_hash']);
   var feedbackContact = document.getElementById('feedbackContact');
   var feedbackText = document.getElementById('feedbackText');
   var feedbackHp = document.getElementById('feedbackHp');
+  var feedbackFile = document.getElementById('feedbackFile');
+  var uploadLabel = document.getElementById('uploadLabel');
+  var uploadPreview = document.getElementById('uploadPreview');
+  var uploadPreviewImg = document.getElementById('uploadPreviewImg');
+  var uploadRemoveBtn = document.getElementById('uploadRemoveBtn');
   var feedbackSubmitBtn = document.getElementById('feedbackSubmitBtn');
   var feedbackAlert = document.getElementById('feedbackAlert');
   var feedbackSuccess = document.getElementById('feedbackSuccess');
@@ -434,6 +452,43 @@ $isProFeedback = !empty($card['owner_password_hash']);
   if (feedbackText) feedbackText.addEventListener('input', syncFeedbackLinks);
   if (feedbackName) feedbackName.addEventListener('input', syncFeedbackLinks);
 
+  var allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+  function clearUpload() {
+    if (feedbackFile) feedbackFile.value = '';
+    if (uploadPreviewImg) uploadPreviewImg.src = '';
+    if (uploadPreview) uploadPreview.hidden = true;
+    if (uploadLabel) uploadLabel.textContent = 'Tambah foto bukti (opsional · JPG/PNG/WebP maks. 2 MB)';
+  }
+  if (feedbackFile) {
+    feedbackFile.addEventListener('change', function () {
+      if (feedbackAlert) feedbackAlert.hidden = true;
+      var f = feedbackFile.files && feedbackFile.files[0];
+      if (!f) { clearUpload(); return; }
+      if (allowedTypes.indexOf(f.type) === -1) {
+        clearUpload();
+        showFeedbackAlert('Format foto hanya mendukung JPG, PNG, atau WebP.');
+        return;
+      }
+      if (f.size > 2097152) {
+        clearUpload();
+        showFeedbackAlert('Ukuran foto terlalu besar. Maksimal 2 MB.');
+        return;
+      }
+      if (uploadLabel) uploadLabel.textContent = f.name;
+      if (uploadPreview && uploadPreviewImg && window.FileReader) {
+        var reader = new FileReader();
+        reader.onload = function (ev) {
+          uploadPreviewImg.src = ev.target && ev.target.result ? String(ev.target.result) : '';
+          uploadPreview.hidden = false;
+        };
+        reader.readAsDataURL(f);
+      }
+    });
+  }
+  if (uploadRemoveBtn) {
+    uploadRemoveBtn.addEventListener('click', clearUpload);
+  }
+
   if (feedbackForm) {
     feedbackForm.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -455,24 +510,28 @@ $isProFeedback = !empty($card['owner_password_hash']);
         feedbackSubmitBtn.textContent = 'Mengirim...';
       }
 
+      var fd = new FormData();
+      fd.append('rating', String(selectedRating));
+      fd.append('customer_name', feedbackName ? feedbackName.value.trim() : '');
+      fd.append('customer_contact', feedbackContact ? feedbackContact.value.trim() : '');
+      fd.append('message', msgVal);
+      fd.append('website_hp', feedbackHp ? feedbackHp.value : '');
+      if (feedbackFile && feedbackFile.files && feedbackFile.files[0]) {
+        fd.append('attachment', feedbackFile.files[0]);
+      }
+
       fetch(feedbackEndpoint, {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
           'Accept': 'application/json'
         },
-        body: JSON.stringify({
-          rating: selectedRating,
-          customer_name: feedbackName ? feedbackName.value.trim() : '',
-          customer_contact: feedbackContact ? feedbackContact.value.trim() : '',
-          message: msgVal,
-          website_hp: feedbackHp ? feedbackHp.value : ''
-        })
+        body: fd
       })
       .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
       .then(function (r) {
         if (r.ok && r.data && r.data.ok) {
           feedbackForm.hidden = true;
+          clearUpload();
           if (feedbackSuccess) feedbackSuccess.hidden = false;
           if (feedbackSuccessMsg && r.data.message) feedbackSuccessMsg.textContent = r.data.message;
         } else {

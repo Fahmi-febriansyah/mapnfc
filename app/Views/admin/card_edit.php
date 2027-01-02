@@ -41,11 +41,13 @@ $placesActive = !empty($placesStats['configured']);
                 </select>
             </div>
             <div class="form-group">
-                <label class="form-label" for="plan">Paket / Plan</label>
+                <label class="form-label" for="plan">Paket Produk</label>
                 <select class="form-control" id="plan" name="plan">
-                    <option value="basic" <?= $card['plan'] === 'basic' ? 'selected' : '' ?>>Basic</option>
-                    <option value="pro" <?= $card['plan'] === 'pro' ? 'selected' : '' ?>>Pro</option>
+                    <option value="basic" <?= $card['plan'] === 'basic' ? 'selected' : '' ?>>Paket 1 · Basic (Direct saja)</option>
+                    <option value="medium" <?= $card['plan'] === 'medium' ? 'selected' : '' ?>>Paket 2 · Medium (Hub jual lepas)</option>
+                    <option value="pro" <?= $card['plan'] === 'pro' ? 'selected' : '' ?>>Paket 3 · Pro (Full Service + /manage)</option>
                 </select>
+                <span class="form-help">Turun dari Pro ke Basic/Medium otomatis mencabut akses /manage.</span>
             </div>
         </div>
 
@@ -125,6 +127,24 @@ $placesActive = !empty($placesStats['configured']);
         </div>
     </form>
 </div>
+<script>
+(function () {
+    var planSel = document.getElementById('plan');
+    var modeSel = document.getElementById('mode');
+    function sync() {
+        var p = planSel.value;
+        if (p === 'basic') {
+            modeSel.value = 'direct';
+        } else if (p === 'medium') {
+            modeSel.value = 'hub';
+        }
+    }
+    if (planSel && modeSel) {
+        planSel.addEventListener('change', sync);
+        sync();
+    }
+})();
+</script>
 
 <?php if ($placesActive): ?>
 <script src="<?= e(url('/public/assets/js/places.js')) ?>"></script>

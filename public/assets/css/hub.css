@@ -459,6 +459,64 @@ html, body {
   font-weight: 600;
 }
 .feedback-alert[hidden] { display: none; }
+.upload-box {
+  margin-bottom: 10px;
+}
+.upload-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1.5px dashed #cbd4c7;
+  border-radius: 12px;
+  background: #fafbf9;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  overflow: hidden;
+}
+.upload-trigger svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+  color: var(--star);
+}
+.upload-trigger span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.upload-preview {
+  position: relative;
+  display: inline-block;
+  margin-top: 8px;
+}
+.upload-preview[hidden] { display: none; }
+.upload-preview img {
+  display: block;
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--surface-border);
+}
+.upload-remove-btn {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: #13221c;
+  color: #fff;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
 .feedback-success {
   display: flex;
   align-items: flex-start;

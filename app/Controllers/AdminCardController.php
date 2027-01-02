@@ -5,7 +5,9 @@ namespace App\Controllers;
 
 use App\Core\Config;
 use App\Core\Database;
+use App\Core\FeedbackUpload;
 use App\Core\Logger;
+use App\Core\Package;
 use App\Core\PlacesService;
 use App\Core\QrCode;
 use App\Core\Response;
@@ -193,14 +195,8 @@ final class AdminCardController
         }
 
         // Mode 2: Buat 1 kartu & langsung aktifkan untuk toko (door-to-door)
-        $mode = (string) ($_POST['mode'] ?? 'direct');
-        if (!in_array($mode, ['direct', 'hub'], true)) {
-            $mode = 'direct';
-        }
-        $plan = (string) ($_POST['plan'] ?? 'basic');
-        if (!in_array($plan, ['basic', 'pro'], true)) {
-            $plan = 'basic';
-        }
+        $plan = Package::normalize((string) ($_POST['plan'] ?? 'basic'));
+        $mode = Package::enforceMode($plan, (string) ($_POST['mode'] ?? 'direct'));
         $businessName = trim((string) ($_POST['business_name'] ?? ''));
         $businessAddress = trim((string) ($_POST['business_address'] ?? ''));
         $placeId = trim((string) ($_POST['place_id'] ?? ''));
@@ -208,9 +204,10 @@ final class AdminCardController
         $ownerName = trim((string) ($_POST['owner_name'] ?? ''));
         $ownerWa = Security::normalizeWa((string) ($_POST['owner_wa'] ?? ''));
         $ownerEmail = strtolower(trim((string) ($_POST['owner_email'] ?? '')));
-        $ownerPassword = (string) ($_POST['owner_password'] ?? '');
-        $wifiSsid = trim((string) ($_POST['wifi_ssid'] ?? ''));
-        $wifiPassword = trim((string) ($_POST['wifi_password'] ?? ''));
+        // Hanya Paket 3 (Pro) yang boleh punya password portal /manage
+        $ownerPassword = Package::allowsManage($plan) ? (string) ($_POST['owner_password'] ?? '') : '';
+        $wifiSsid = Package::allowsHub($plan) ? trim((string) ($_POST['wifi_ssid'] ?? '')) : '';
+        $wifiPassword = Package::allowsHub($plan) ? trim((string) ($_POST['wifi_password'] ?? '')) : '';
 
         if ($ownerPassword !== '' && strlen($ownerPassword) < 6) {
             Session::flash('error', 'Password Portal Pemilik minimal 6 karakter (atau kosongkan jika belum perlu).');
@@ -442,7 +439,7 @@ final class AdminCardController
 
         // Masukan pelanggan (rating 1–3)
         $fbStmt = $pdo->prepare(
-            'SELECT `id`, `rating`, `customer_name`, `customer_contact`, `message`, `is_read`, `created_at`
+            'SELECT `id`, `rating`, `customer_name`, `customer_contact`, `message`, `attachment_file`, `attachment_mime`, `is_read`, `created_at`
              FROM `card_feedbacks`
              WHERE `card_id` = :cid
              ORDER BY `created_at` DESC, `id` DESC
@@ -526,17 +523,11 @@ final class AdminCardController
         if (!in_array($status, ['unclaimed', 'active', 'suspended'], true)) {
             $status = (string) $card['status'];
         }
-        $mode = (string) ($_POST['mode'] ?? $card['mode']);
-        if (!in_array($mode, ['direct', 'hub'], true)) {
-            $mode = 'direct';
-        }
+        $plan = Package::normalize((string) ($_POST['plan'] ?? $card['plan']));
+        $mode = Package::enforceMode($plan, (string) ($_POST['mode'] ?? $card['mode']));
         $cardType = (string) ($_POST['card_type'] ?? $card['card_type']);
         if (!in_array($cardType, ['nfc_qr', 'nfc_only', 'qr_only'], true)) {
             $cardType = (string) $card['card_type'];
-        }
-        $plan = (string) ($_POST['plan'] ?? $card['plan']);
-        if (!in_array($plan, ['basic', 'pro'], true)) {
-            $plan = 'basic';
         }
         $hubTheme = (string) ($_POST['hub_theme'] ?? $card['hub_theme']);
         if (!in_array($hubTheme, ['light', 'dark', 'brand'], true)) {
@@ -550,9 +541,11 @@ final class AdminCardController
         $ownerName = trim((string) ($_POST['owner_name'] ?? ''));
         $ownerWa = Security::normalizeWa((string) ($_POST['owner_wa'] ?? ''));
         $ownerEmail = strtolower(trim((string) ($_POST['owner_email'] ?? '')));
-        $hubBio = trim((string) ($_POST['hub_bio'] ?? ''));
-        $wifiSsid = trim((string) ($_POST['wifi_ssid'] ?? ''));
-        $wifiPassword = trim((string) ($_POST['wifi_password'] ?? ''));
+        $hubBio = Package::allowsHub($plan) ? trim((string) ($_POST['hub_bio'] ?? '')) : '';
+        $wifiSsid = Package::allowsHub($plan) ? trim((string) ($_POST['wifi_ssid'] ?? '')) : '';
+        $wifiPassword = Package::allowsHub($plan) ? trim((string) ($_POST['wifi_password'] ?? '')) : '';
+        // Jika turun paket dari Pro → Basic/Medium, otomatis cabut akses /manage!
+        $ownerPassHash = Package::allowsManage($plan) ? ($card['owner_password_hash'] ?? null) : null;
 
         // Validasi URL Google Review tujuan akhir (prioritaskan rakit dari place_id jika valid)
         $targetUrl = null;
@@ -603,6 +596,7 @@ final class AdminCardController
                 `owner_name` = :oname,
                 `owner_wa` = :owa,
                 `owner_email` = :oemail,
+                `owner_password_hash` = :oph,
                 `plan` = :plan,
                 `activated_at` = :act
              WHERE `id` = :id'
@@ -622,6 +616,7 @@ final class AdminCardController
             ':oname' => $ownerName !== '' ? mb_substr($ownerName, 0, 120, 'UTF-8') : null,
             ':owa' => $ownerWa !== '' ? substr($ownerWa, 0, 24) : null,
             ':oemail' => $ownerEmail !== '' ? substr($ownerEmail, 0, 150) : null,
+            ':oph' => $ownerPassHash,
             ':plan' => $plan,
             ':act' => $activatedAt,
             ':id' => $id,
@@ -686,6 +681,11 @@ final class AdminCardController
         $newPin = Security::generatePin();
         $newPinHash = Security::hashSecret($newPin);
 
+        // Kumpulkan lampiran foto masukan agar file fisik ikut terhapus saat reset
+        $attStmt = $pdo->prepare('SELECT `attachment_file` FROM `card_feedbacks` WHERE `card_id` = :id AND `attachment_file` IS NOT NULL');
+        $attStmt->execute([':id' => $id]);
+        $attFiles = $attStmt->fetchAll(PDO::FETCH_COLUMN) ?: [];
+
         $pdo->beginTransaction();
         try {
             $pdo->prepare(
@@ -711,8 +711,12 @@ final class AdminCardController
             )->execute([':ph' => $newPinHash, ':id' => $id]);
 
             $pdo->prepare('DELETE FROM `card_links` WHERE `card_id` = :id')->execute([':id' => $id]);
+            $pdo->prepare('DELETE FROM `card_feedbacks` WHERE `card_id` = :id')->execute([':id' => $id]);
             $pdo->prepare('DELETE FROM `otp_codes` WHERE `card_id` = :id')->execute([':id' => $id]);
             $pdo->commit();
+            foreach ($attFiles as $af) {
+                FeedbackUpload::delete((string) $af);
+            }
         } catch (\Throwable $e) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -849,11 +853,16 @@ final class AdminCardController
         }
 
         $pdo = Database::pdo();
-        $exists = $pdo->prepare('SELECT `id` FROM `cards` WHERE `id` = :id LIMIT 1');
+        $exists = $pdo->prepare('SELECT `id`, `plan` FROM `cards` WHERE `id` = :id LIMIT 1');
         $exists->execute([':id' => $cardId]);
-        if (!$exists->fetchColumn()) {
+        $cRow = $exists->fetch(PDO::FETCH_ASSOC);
+        if (!$cRow) {
             Session::flash('error', 'Kartu tidak ditemukan.');
             Response::redirect('/admin/cards');
+        }
+        if (!Package::allowsHub((string) ($cRow['plan'] ?? 'basic'))) {
+            Session::flash('error', 'Paket Basic hanya mendukung Direct Redirect (tanpa tautan Mini Hub). Upgrade ke Medium/Pro terlebih dahulu.');
+            Response::redirect('/admin/cards/view?id=' . $cardId);
         }
 
         $pdo->prepare(
@@ -911,12 +920,16 @@ final class AdminCardController
         }
 
         $pdo = Database::pdo();
-        $stmt = $pdo->prepare('SELECT `code`, `owner_email` FROM `cards` WHERE `id` = :id LIMIT 1');
+        $stmt = $pdo->prepare('SELECT `code`, `owner_email`, `plan` FROM `cards` WHERE `id` = :id LIMIT 1');
         $stmt->execute([':id' => $cardId]);
         $card = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$card) {
             Session::flash('error', 'Kartu tidak ditemukan.');
             Response::redirect('/admin/cards');
+        }
+        if (!Package::allowsManage((string) ($card['plan'] ?? 'basic'))) {
+            Session::flash('error', 'Akses Portal Pemilik (/manage) hanya tersedia untuk Paket 3 (Pro). Ubah paket kartu ke Pro terlebih dahulu.');
+            Response::redirect('/admin/cards/view?id=' . $cardId);
         }
 
         $pdo->prepare('UPDATE `cards` SET `owner_password_hash` = :h WHERE `id` = :id')
@@ -932,5 +945,22 @@ final class AdminCardController
         Logger::info('Admin set/reset password portal pemilik', ['card_id' => $cardId]);
         Session::flash('success', 'Password Portal Pemilik (/manage) berhasil diperbarui.');
         Response::redirect('/admin/cards/view?id=' . $cardId);
+    }
+
+    public function feedbackAttachment(): void
+    {
+        $fid = (int) ($_GET['id'] ?? 0);
+        if ($fid <= 0) {
+            http_response_code(404);
+            exit;
+        }
+        $stmt = Database::pdo()->prepare('SELECT `attachment_file`, `attachment_mime` FROM `card_feedbacks` WHERE `id` = :id LIMIT 1');
+        $stmt->execute([':id' => $fid]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row || empty($row['attachment_file']) || empty($row['attachment_mime'])) {
+            http_response_code(404);
+            exit;
+        }
+        FeedbackUpload::serve((string) $row['attachment_file'], (string) $row['attachment_mime']);
     }
 }

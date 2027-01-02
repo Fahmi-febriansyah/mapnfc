@@ -193,6 +193,10 @@ try {
             (new AdminCardController())->setOwnerPassword();
             exit;
         }
+        if ($route === '/admin/cards/feedback-attachment') {
+            (new AdminCardController())->feedbackAttachment();
+            exit;
+        }
 
         // Reseller Management (Super Admin)
         if ($route === '/admin/resellers') {
@@ -375,6 +379,22 @@ try {
         $ctrl = new OwnerController();
         if ($route === '/manage') {
             $ctrl->dashboard();
+            exit;
+        }
+        if ($route === '/manage/feedbacks') {
+            $ctrl->feedbacks();
+            exit;
+        }
+        if ($route === '/manage/feedbacks/attachment') {
+            $ctrl->feedbackAttachment();
+            exit;
+        }
+        if ($route === '/manage/hub') {
+            $ctrl->hubSettings();
+            exit;
+        }
+        if ($route === '/manage/security') {
+            $ctrl->security();
             exit;
         }
         if ($route === '/manage/settings' && $method === 'POST') {

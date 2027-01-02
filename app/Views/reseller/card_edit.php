@@ -23,11 +23,13 @@
                 </select>
             </div>
             <div class="form-group">
-                <label class="form-label">Mode Tujuan</label>
-                <select class="form-control" name="mode">
-                    <option value="direct" <?= $card['mode'] === 'direct' ? 'selected' : '' ?>>Langsung ke Google Review</option>
-                    <option value="hub" <?= $card['mode'] === 'hub' ? 'selected' : '' ?>>Mini Hub</option>
+                <label class="form-label" for="plan">Paket Produk</label>
+                <select class="form-control" id="plan" name="plan">
+                    <option value="basic" <?= $card['plan'] === 'basic' ? 'selected' : '' ?>>Paket 1 · Basic (Direct saja)</option>
+                    <option value="medium" <?= $card['plan'] === 'medium' ? 'selected' : '' ?>>Paket 2 · Medium (Hub jual lepas)</option>
+                    <option value="pro" <?= $card['plan'] === 'pro' ? 'selected' : '' ?>>Paket 3 · Pro (Full Service + /manage)</option>
                 </select>
+                <input type="hidden" id="mode" name="mode" value="<?= e((string) $card['mode']) ?>">
             </div>
         </div>
 
@@ -82,6 +84,18 @@
         <button type="submit" class="btn btn-primary">Simpan Perubahan</button>
     </form>
 </div>
+<script>
+(function () {
+    var planSel = document.getElementById('plan');
+    var modeIn = document.getElementById('mode');
+    function sync() {
+        if (planSel && modeIn) {
+            modeIn.value = (planSel.value === 'basic') ? 'direct' : 'hub';
+        }
+    }
+    if (planSel) { planSel.addEventListener('change', sync); sync(); }
+})();
+</script>
 
 <?php if ($placesActive): ?>
 <script src="<?= e(url('/public/assets/js/places.js')) ?>"></script>

@@ -6,6 +6,7 @@ namespace App\Controllers;
 use App\Core\Config;
 use App\Core\Database;
 use App\Core\Logger;
+use App\Core\Package;
 use App\Core\PlacesService;
 use App\Core\QrCode;
 use App\Core\Response;
@@ -214,10 +215,8 @@ final class ResellerController
         if (!in_array($cardType, ['nfc_qr', 'nfc_only', 'qr_only'], true)) {
             $cardType = 'nfc_qr';
         }
-        $mode = (string) ($_POST['mode'] ?? 'direct');
-        if (!in_array($mode, ['direct', 'hub'], true)) {
-            $mode = 'direct';
-        }
+        $plan = Package::normalize((string) ($_POST['plan'] ?? 'basic'));
+        $mode = Package::enforceMode($plan, (string) ($_POST['mode'] ?? 'direct'));
 
         $businessName = trim((string) ($_POST['business_name'] ?? ''));
         $businessAddress = trim((string) ($_POST['business_address'] ?? ''));
@@ -227,9 +226,10 @@ final class ResellerController
         $ownerWaRaw = trim((string) ($_POST['owner_wa'] ?? ''));
         $ownerWa = $ownerWaRaw !== '' ? Security::normalizeWa($ownerWaRaw) : '';
         $ownerEmail = strtolower(trim((string) ($_POST['owner_email'] ?? '')));
-        $ownerPassword = (string) ($_POST['owner_password'] ?? '');
-        $wifiSsid = trim((string) ($_POST['wifi_ssid'] ?? ''));
-        $wifiPassword = trim((string) ($_POST['wifi_password'] ?? ''));
+        // Hanya Paket 3 (Pro) yang boleh punya password /manage
+        $ownerPassword = Package::allowsManage($plan) ? (string) ($_POST['owner_password'] ?? '') : '';
+        $wifiSsid = Package::allowsHub($plan) ? trim((string) ($_POST['wifi_ssid'] ?? '')) : '';
+        $wifiPassword = Package::allowsHub($plan) ? trim((string) ($_POST['wifi_password'] ?? '')) : '';
 
         $targetUrl = null;
         if ($manualUrl !== '') {
@@ -307,7 +307,7 @@ final class ResellerController
                 ':oemail' => $ownerEmail !== '' ? substr($ownerEmail, 0, 150) : null,
                 ':oph' => $ownerPassHash,
                 ':rid' => $rid,
-                ':plan' => ($mode === 'hub' && $ownerPassHash !== null) ? 'pro' : 'basic',
+                ':plan' => $plan,
             ]);
             $newId = (int) $pdo->lastInsertId();
 
@@ -412,10 +412,8 @@ final class ResellerController
         $card = $this->requireOwnCard((int) ($_POST['id'] ?? 0), (int) $reseller['id']);
         $cid = (int) $card['id'];
 
-        $mode = (string) ($_POST['mode'] ?? $card['mode']);
-        if (!in_array($mode, ['direct', 'hub'], true)) {
-            $mode = 'direct';
-        }
+        $plan = Package::normalize((string) ($_POST['plan'] ?? $card['plan']));
+        $mode = Package::enforceMode($plan, (string) ($_POST['mode'] ?? $card['mode']));
         $cardType = (string) ($_POST['card_type'] ?? $card['card_type']);
         if (!in_array($cardType, ['nfc_qr', 'nfc_only', 'qr_only'], true)) {
             $cardType = (string) $card['card_type'];
@@ -428,9 +426,10 @@ final class ResellerController
         $ownerWaRaw = trim((string) ($_POST['owner_wa'] ?? ''));
         $ownerWa = $ownerWaRaw !== '' ? Security::normalizeWa($ownerWaRaw) : '';
         $ownerEmail = strtolower(trim((string) ($_POST['owner_email'] ?? '')));
-        $hubBio = trim((string) ($_POST['hub_bio'] ?? ''));
-        $wifiSsid = trim((string) ($_POST['wifi_ssid'] ?? ''));
-        $wifiPassword = trim((string) ($_POST['wifi_password'] ?? ''));
+        $hubBio = Package::allowsHub($plan) ? trim((string) ($_POST['hub_bio'] ?? '')) : '';
+        $wifiSsid = Package::allowsHub($plan) ? trim((string) ($_POST['wifi_ssid'] ?? '')) : '';
+        $wifiPassword = Package::allowsHub($plan) ? trim((string) ($_POST['wifi_password'] ?? '')) : '';
+        $ownerPassHash = Package::allowsManage($plan) ? ($card['owner_password_hash'] ?? null) : null;
 
         $targetUrl = null;
         if ($manualUrl !== '') {
@@ -458,15 +457,17 @@ final class ResellerController
 
         Database::pdo()->prepare(
             'UPDATE `cards` SET
-                `card_type` = :ctype, `mode` = :mode,
+                `card_type` = :ctype, `mode` = :mode, `plan` = :plan,
                 `business_name` = :bname, `business_address` = :baddr,
                 `place_id` = :pid, `target_url` = :turl,
                 `hub_bio` = :hbio, `wifi_ssid` = :wssid, `wifi_password` = :wpass,
-                `owner_name` = :oname, `owner_wa` = :owa, `owner_email` = :oemail
+                `owner_name` = :oname, `owner_wa` = :owa, `owner_email` = :oemail,
+                `owner_password_hash` = :oph
              WHERE `id` = :id AND `reseller_id` = :rid'
         )->execute([
             ':ctype' => $cardType,
             ':mode' => $mode,
+            ':plan' => $plan,
             ':bname' => mb_substr($businessName, 0, 160, 'UTF-8'),
             ':baddr' => $businessAddress !== '' ? mb_substr($businessAddress, 0, 255, 'UTF-8') : null,
             ':pid' => $placeId !== '' ? substr($placeId, 0, 180) : null,
@@ -477,6 +478,7 @@ final class ResellerController
             ':oname' => $ownerName !== '' ? mb_substr($ownerName, 0, 120, 'UTF-8') : null,
             ':owa' => $ownerWa !== '' ? $ownerWa : null,
             ':oemail' => $ownerEmail !== '' ? substr($ownerEmail, 0, 150) : null,
+            ':oph' => $ownerPassHash,
             ':id' => $cid,
             ':rid' => (int) $reseller['id'],
         ]);
@@ -550,6 +552,10 @@ final class ResellerController
         }
         $reseller = $this->requireActiveReseller();
         $card = $this->requireOwnCard((int) ($_POST['card_id'] ?? 0), (int) $reseller['id']);
+        if (!Package::allowsHub((string) ($card['plan'] ?? 'basic'))) {
+            Session::flash('error', 'Paket Basic hanya mendukung Direct Redirect (tanpa tautan Mini Hub).');
+            Response::redirect('/reseller/cards/view?id=' . (int) $card['id']);
+        }
 
         $type = (string) ($_POST['type'] ?? 'custom');
         if (!in_array($type, ['menu', 'instagram', 'tiktok', 'website', 'maps', 'custom'], true)) {
@@ -609,6 +615,10 @@ final class ResellerController
         }
         $reseller = $this->requireActiveReseller();
         $card = $this->requireOwnCard((int) ($_POST['card_id'] ?? 0), (int) $reseller['id']);
+        if (!Package::allowsManage((string) ($card['plan'] ?? 'basic'))) {
+            Session::flash('error', 'Akses Portal Pemilik (/manage) hanya tersedia untuk Paket 3 (Pro).');
+            Response::redirect('/reseller/cards/view?id=' . (int) $card['id']);
+        }
         $password = (string) ($_POST['owner_password'] ?? '');
         if (strlen($password) < 6) {
             Session::flash('error', 'Password portal pemilik minimal 6 karakter.');

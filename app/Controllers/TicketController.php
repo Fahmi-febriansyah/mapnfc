@@ -344,6 +344,7 @@ final class TicketController
         Response::view('owner/tickets', [
             'title' => 'Bantuan & Tiket',
             'tickets' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'ownerNav' => 'tickets',
             'flashes' => Session::consumeFlashes(),
         ], 'layouts/owner');
     }
@@ -412,6 +413,7 @@ final class TicketController
             'title' => 'Tiket ' . $ticket['ticket_code'],
             'ticket' => $ticket,
             'messages' => $this->loadMessages($id),
+            'ownerNav' => 'tickets',
             'flashes' => Session::consumeFlashes(),
         ], 'layouts/owner');
     }

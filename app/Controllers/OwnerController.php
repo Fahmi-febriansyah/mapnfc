@@ -5,16 +5,21 @@ namespace App\Controllers;
 
 use App\Core\Config;
 use App\Core\Database;
-use App\Core\Logger;
+use App\Core\FeedbackUpload;
+use App\Core\Package;
 use App\Core\Response;
 use App\Core\Security;
 use App\Core\Session;
 use PDO;
 
 /**
- * Portal Pemilik Toko (/manage) — terpisah penuh dari Panel Admin (/admin).
- * Pemilik login dengan Kode Kartu atau Email + Password (tanpa WA/OTP)
- * untuk memantau statistik tap, mengatur mode Direct/Mini Hub, WiFi, & tautan miliknya sendiri.
+ * Portal Pemilik Toko (/manage) — khusus Paket 3 (Pro / Full Service).
+ * Terbagi menjadi beberapa halaman/tab terpisah:
+ *  - /manage            : Ringkasan statistik tap & alert masukan baru
+ *  - /manage/feedbacks  : Kotak masuk kritik/saran (filter + preview lampiran foto aman)
+ *  - /manage/hub        : Pengaturan mode, bio, Wi-Fi, kontak owner, link Google & tautan Mini Hub
+ *  - /manage/security   : Ganti password portal pemilik
+ *  - /manage/tickets    : Bantuan / Tiket (TicketController)
  */
 final class OwnerController
 {
@@ -59,10 +64,10 @@ final class OwnerController
 
         $pdo = Database::pdo();
         if (strpos($identifier, '@') !== false) {
-            $stmt = $pdo->prepare('SELECT `id`, `code`, `business_name`, `status`, `owner_password_hash` FROM `cards` WHERE `owner_email` = :e ORDER BY `id` DESC LIMIT 5');
+            $stmt = $pdo->prepare('SELECT `id`, `code`, `business_name`, `status`, `plan`, `owner_password_hash` FROM `cards` WHERE `owner_email` = :e ORDER BY `id` DESC LIMIT 5');
             $stmt->execute([':e' => strtolower($identifier)]);
         } else {
-            $stmt = $pdo->prepare('SELECT `id`, `code`, `business_name`, `status`, `owner_password_hash` FROM `cards` WHERE `code` = :c LIMIT 1');
+            $stmt = $pdo->prepare('SELECT `id`, `code`, `business_name`, `status`, `plan`, `owner_password_hash` FROM `cards` WHERE `code` = :c LIMIT 1');
             $stmt->execute([':c' => strtoupper($identifier)]);
         }
         $candidates = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -79,6 +84,11 @@ final class OwnerController
             Security::rateLimitHit($ipKey, 5, 900, 900);
             Security::rateLimitHit($idKey, 5, 900, 900);
             Session::flash('error', 'Kode kartu / email atau password salah, atau akses portal belum diaktifkan admin.');
+            Response::redirect('/manage/login');
+        }
+
+        if (!Package::allowsManage((string) ($matched['plan'] ?? 'basic'))) {
+            Session::flash('error', 'Portal Pemilik (/manage) hanya tersedia untuk Paket 3 (Pro).');
             Response::redirect('/manage/login');
         }
 
@@ -105,7 +115,6 @@ final class OwnerController
         if (!Security::verifyCsrf()) {
             Response::redirect('/manage');
         }
-        // Hanya hapus sesi pemilik agar tidak memutus sesi admin bila sedang login di browser yang sama
         Session::clearOwner();
         Session::flash('success', 'Anda telah keluar dari Portal Pemilik.');
         Response::redirect('/manage/login');
@@ -113,20 +122,10 @@ final class OwnerController
 
     public function dashboard(): void
     {
-        $cardId = $this->requireOwnerCardId();
+        $card = $this->requireActiveProCard();
+        $cardId = (int) $card['id'];
         $pdo = Database::pdo();
 
-        $stmt = $pdo->prepare('SELECT * FROM `cards` WHERE `id` = :id LIMIT 1');
-        $stmt->execute([':id' => $cardId]);
-        $card = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if (!$card || (string) $card['status'] === 'unclaimed' || empty($card['owner_password_hash'])) {
-            Session::clearOwner();
-            Session::flash('error', 'Sesi kartu sudah tidak aktif. Silakan login ulang.');
-            Response::redirect('/manage/login');
-        }
-
-        // Statistik khusus kartu milik pemilik ini
         $sStmt = $pdo->prepare(
             "SELECT
                 COUNT(*) AS total,
@@ -149,8 +148,8 @@ final class OwnerController
             'last_30d' => (int) ($s['last_30d'] ?? 0),
             'nfc' => (int) ($s['nfc'] ?? 0),
             'qr' => (int) ($s['qr'] ?? 0),
-            'android' => (int) ($s['android'] ?? $s['os_android'] ?? 0),
-            'ios' => (int) ($s['ios'] ?? $s['os_ios'] ?? 0),
+            'android' => (int) ($s['os_android'] ?? 0),
+            'ios' => (int) ($s['os_ios'] ?? 0),
         ];
 
         $dailyStmt = $pdo->prepare(
@@ -175,43 +174,123 @@ final class OwnerController
             ];
         }
 
+        $fbStats = $this->feedbackStats($pdo, $cardId);
+
+        Response::view('owner/dashboard', [
+            'title' => 'Ringkasan — ' . ($card['business_name'] ?: $card['code']),
+            'ownerNav' => 'overview',
+            'unreadFeedbackCount' => $fbStats['unread'],
+            'card' => $card,
+            'tapStats' => $tapStats,
+            'dailySeries' => $dailySeries,
+            'feedbackStats' => $fbStats,
+            'nfcUrl' => Config::nfcUrl((string) $card['code']),
+            'flashes' => Session::consumeFlashes(),
+        ], 'layouts/owner');
+    }
+
+    public function feedbacks(): void
+    {
+        $card = $this->requireActiveProCard();
+        $cardId = (int) $card['id'];
+        $pdo = Database::pdo();
+
+        $filter = (string) ($_GET['filter'] ?? 'all');
+        $where = 'WHERE `card_id` = :cid';
+        $params = [':cid' => $cardId];
+        if ($filter === 'unread') {
+            $where .= ' AND `is_read` = 0';
+        } elseif (in_array($filter, ['1', '2', '3'], true)) {
+            $where .= ' AND `rating` = :r';
+            $params[':r'] = (int) $filter;
+        } else {
+            $filter = 'all';
+        }
+
+        $fbStmt = $pdo->prepare(
+            "SELECT `id`, `rating`, `customer_name`, `customer_contact`, `message`,
+                    `attachment_file`, `attachment_mime`, `is_read`, `created_at`
+             FROM `card_feedbacks`
+             {$where}
+             ORDER BY `is_read` ASC, `created_at` DESC, `id` DESC
+             LIMIT 100"
+        );
+        $fbStmt->execute($params);
+        $feedbacks = $fbStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $fbStats = $this->feedbackStats($pdo, $cardId);
+
+        Response::view('owner/feedbacks', [
+            'title' => 'Masukan Pelanggan — ' . ($card['business_name'] ?: $card['code']),
+            'ownerNav' => 'feedbacks',
+            'unreadFeedbackCount' => $fbStats['unread'],
+            'card' => $card,
+            'feedbacks' => $feedbacks,
+            'feedbackStats' => $fbStats,
+            'filter' => $filter,
+            'flashes' => Session::consumeFlashes(),
+        ], 'layouts/owner');
+    }
+
+    public function feedbackAttachment(): void
+    {
+        $card = $this->requireActiveProCard();
+        $cardId = (int) $card['id'];
+        $fid = (int) ($_GET['id'] ?? 0);
+        if ($fid <= 0) {
+            http_response_code(404);
+            exit;
+        }
+
+        $stmt = Database::pdo()->prepare(
+            'SELECT `attachment_file`, `attachment_mime`
+             FROM `card_feedbacks`
+             WHERE `id` = :fid AND `card_id` = :cid
+             LIMIT 1'
+        );
+        $stmt->execute([':fid' => $fid, ':cid' => $cardId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row || empty($row['attachment_file']) || empty($row['attachment_mime'])) {
+            http_response_code(404);
+            exit;
+        }
+
+        FeedbackUpload::serve((string) $row['attachment_file'], (string) $row['attachment_mime']);
+    }
+
+    public function hubSettings(): void
+    {
+        $card = $this->requireActiveProCard();
+        $cardId = (int) $card['id'];
+        $pdo = Database::pdo();
+
         $linksStmt = $pdo->prepare('SELECT * FROM `card_links` WHERE `card_id` = :cid ORDER BY `sort_order` ASC, `id` ASC');
         $linksStmt->execute([':cid' => $cardId]);
         $links = $linksStmt->fetchAll(PDO::FETCH_ASSOC);
 
-        // Masukan pelanggan (rating 1–3) yang dikirim lewat Mini Hub
-        $fbStmt = $pdo->prepare(
-            'SELECT `id`, `rating`, `customer_name`, `customer_contact`, `message`, `is_read`, `created_at`
-             FROM `card_feedbacks`
-             WHERE `card_id` = :cid
-             ORDER BY `is_read` ASC, `created_at` DESC, `id` DESC
-             LIMIT 50'
-        );
-        $fbStmt->execute([':cid' => $cardId]);
-        $feedbacks = $fbStmt->fetchAll(PDO::FETCH_ASSOC);
+        $fbStats = $this->feedbackStats($pdo, $cardId);
 
-        $fbCountStmt = $pdo->prepare(
-            'SELECT COUNT(*) AS total, SUM(CASE WHEN `is_read` = 0 THEN 1 ELSE 0 END) AS unread
-             FROM `card_feedbacks` WHERE `card_id` = :cid'
-        );
-        $fbCountStmt->execute([':cid' => $cardId]);
-        $fbCount = $fbCountStmt->fetch(PDO::FETCH_ASSOC) ?: [];
-        $feedbackStats = [
-            'total' => (int) ($fbCount['total'] ?? 0),
-            'unread' => (int) ($fbCount['unread'] ?? 0),
-        ];
-
-        Response::view('owner/dashboard', [
-            'title' => 'Kelola Kartu — ' . ($card['business_name'] ?: $card['code']),
+        Response::view('owner/hub_settings', [
+            'title' => 'Pengaturan Hub — ' . ($card['business_name'] ?: $card['code']),
+            'ownerNav' => 'hub',
+            'unreadFeedbackCount' => $fbStats['unread'],
             'card' => $card,
-            'tapStats' => $tapStats,
-            'dailySeries' => $dailySeries,
             'links' => $links,
-            'feedbacks' => $feedbacks,
-            'feedbackStats' => $feedbackStats,
-            'nfcUrl' => Config::nfcUrl((string) $card['code']),
-            'qrUrl' => Config::qrUrl((string) $card['code']),
             'allowlist' => Security::googleDomainAllowlist(),
+            'flashes' => Session::consumeFlashes(),
+        ], 'layouts/owner');
+    }
+
+    public function security(): void
+    {
+        $card = $this->requireActiveProCard();
+        $fbStats = $this->feedbackStats(Database::pdo(), (int) $card['id']);
+
+        Response::view('owner/security', [
+            'title' => 'Keamanan Akun — ' . ($card['business_name'] ?: $card['code']),
+            'ownerNav' => 'security',
+            'unreadFeedbackCount' => $fbStats['unread'],
+            'card' => $card,
             'flashes' => Session::consumeFlashes(),
         ], 'layouts/owner');
     }
@@ -219,14 +298,12 @@ final class OwnerController
     public function updateSettings(): void
     {
         if (!Security::verifyCsrf()) {
-            Response::redirect('/manage');
+            Response::redirect('/manage/hub');
         }
-        $cardId = $this->requireOwnerCardId();
+        $card = $this->requireActiveProCard();
+        $cardId = (int) $card['id'];
 
-        $mode = (string) ($_POST['mode'] ?? 'direct');
-        if (!in_array($mode, ['direct', 'hub'], true)) {
-            $mode = 'direct';
-        }
+        $mode = Package::enforceMode((string) $card['plan'], (string) ($_POST['mode'] ?? 'hub'));
         $theme = (string) ($_POST['hub_theme'] ?? 'light');
         if (!in_array($theme, ['light', 'dark', 'brand'], true)) {
             $theme = 'light';
@@ -241,29 +318,25 @@ final class OwnerController
 
         if ($ownerWa !== '' && !preg_match('/^[0-9]{9,15}$/', $ownerWa)) {
             Session::flash('error', 'Format nomor WhatsApp tidak valid. Contoh: 081234567890.');
-            Response::redirect('/manage');
+            Response::redirect('/manage/hub');
         }
         if ($ownerEmail !== '' && !filter_var($ownerEmail, FILTER_VALIDATE_EMAIL)) {
             Session::flash('error', 'Format email pemilik tidak valid.');
-            Response::redirect('/manage');
+            Response::redirect('/manage/hub');
         }
 
-        $pdo = Database::pdo();
-        $curStmt = $pdo->prepare('SELECT `target_url` FROM `cards` WHERE `id` = :id LIMIT 1');
-        $curStmt->execute([':id' => $cardId]);
-        $currentUrl = (string) ($curStmt->fetchColumn() ?: '');
-
+        $currentUrl = (string) ($card['target_url'] ?? '');
         $targetUrl = $currentUrl;
         if ($targetUrlInput !== '' && $targetUrlInput !== $currentUrl) {
             $validated = Security::validateGoogleReviewUrl($targetUrlInput);
             if ($validated === null) {
                 Session::flash('error', 'Link Google Review ditolak. Gunakan URL HTTPS dari domain resmi Google.');
-                Response::redirect('/manage');
+                Response::redirect('/manage/hub');
             }
             $targetUrl = $validated;
         }
 
-        $pdo->prepare(
+        Database::pdo()->prepare(
             'UPDATE `cards` SET
                 `mode` = :mode,
                 `hub_theme` = :theme,
@@ -286,16 +359,17 @@ final class OwnerController
             ':id' => $cardId,
         ]);
 
-        Session::flash('success', 'Pengaturan Mini Hub & mode kartu berhasil disimpan.');
-        Response::redirect('/manage');
+        Session::flash('success', 'Pengaturan Mini Hub & kontak pemilik berhasil disimpan.');
+        Response::redirect('/manage/hub');
     }
 
     public function addLink(): void
     {
         if (!Security::verifyCsrf()) {
-            Response::redirect('/manage');
+            Response::redirect('/manage/hub');
         }
-        $cardId = $this->requireOwnerCardId();
+        $card = $this->requireActiveProCard();
+        $cardId = (int) $card['id'];
 
         $type = (string) ($_POST['type'] ?? 'custom');
         $label = trim((string) ($_POST['label'] ?? ''));
@@ -308,7 +382,7 @@ final class OwnerController
         $safeUrl = Security::validateHubUrl($rawUrl);
         if ($label === '' || $safeUrl === null) {
             Session::flash('error', 'Isi label tombol dan URL valid (wajib https://, http://, tel:, atau mailto:).');
-            Response::redirect('/manage');
+            Response::redirect('/manage/hub');
         }
 
         Database::pdo()->prepare(
@@ -323,41 +397,42 @@ final class OwnerController
         ]);
 
         Session::flash('success', 'Tautan "' . $label . '" ditambahkan ke Mini Hub Anda.');
-        Response::redirect('/manage');
+        Response::redirect('/manage/hub');
     }
 
     public function toggleLink(): void
     {
         if (!Security::verifyCsrf()) {
-            Response::redirect('/manage');
+            Response::redirect('/manage/hub');
         }
-        $cardId = $this->requireOwnerCardId();
+        $card = $this->requireActiveProCard();
         $linkId = (int) ($_POST['link_id'] ?? 0);
         Database::pdo()->prepare('UPDATE `card_links` SET `is_active` = IF(`is_active` = 1, 0, 1) WHERE `id` = :lid AND `card_id` = :cid')
-            ->execute([':lid' => $linkId, ':cid' => $cardId]);
+            ->execute([':lid' => $linkId, ':cid' => (int) $card['id']]);
         Session::flash('success', 'Status tautan diperbarui.');
-        Response::redirect('/manage');
+        Response::redirect('/manage/hub');
     }
 
     public function deleteLink(): void
     {
         if (!Security::verifyCsrf()) {
-            Response::redirect('/manage');
+            Response::redirect('/manage/hub');
         }
-        $cardId = $this->requireOwnerCardId();
+        $card = $this->requireActiveProCard();
         $linkId = (int) ($_POST['link_id'] ?? 0);
         Database::pdo()->prepare('DELETE FROM `card_links` WHERE `id` = :lid AND `card_id` = :cid')
-            ->execute([':lid' => $linkId, ':cid' => $cardId]);
+            ->execute([':lid' => $linkId, ':cid' => (int) $card['id']]);
         Session::flash('success', 'Tautan dihapus.');
-        Response::redirect('/manage');
+        Response::redirect('/manage/hub');
     }
 
     public function markFeedbackRead(): void
     {
         if (!Security::verifyCsrf()) {
-            Response::redirect('/manage');
+            Response::redirect('/manage/feedbacks');
         }
-        $cardId = $this->requireOwnerCardId();
+        $card = $this->requireActiveProCard();
+        $cardId = (int) $card['id'];
         $feedbackId = (int) ($_POST['feedback_id'] ?? 0);
         $pdo = Database::pdo();
         if ($feedbackId > 0) {
@@ -369,64 +444,109 @@ final class OwnerController
                 ->execute([':cid' => $cardId]);
             Session::flash('success', 'Semua masukan ditandai sudah dibaca.');
         }
-        Response::redirect('/manage#feedbackBox');
+        Response::redirect('/manage/feedbacks');
     }
 
     public function deleteFeedback(): void
     {
         if (!Security::verifyCsrf()) {
-            Response::redirect('/manage');
+            Response::redirect('/manage/feedbacks');
         }
-        $cardId = $this->requireOwnerCardId();
+        $card = $this->requireActiveProCard();
+        $cardId = (int) $card['id'];
         $feedbackId = (int) ($_POST['feedback_id'] ?? 0);
-        Database::pdo()->prepare('DELETE FROM `card_feedbacks` WHERE `id` = :fid AND `card_id` = :cid')
-            ->execute([':fid' => $feedbackId, ':cid' => $cardId]);
+        $pdo = Database::pdo();
+
+        // Hapus file fisik lampiran bila ada (ketat scoped ke card_id milik owner)
+        $stmt = $pdo->prepare('SELECT `attachment_file` FROM `card_feedbacks` WHERE `id` = :fid AND `card_id` = :cid LIMIT 1');
+        $stmt->execute([':fid' => $feedbackId, ':cid' => $cardId]);
+        $att = $stmt->fetchColumn();
+
+        $del = $pdo->prepare('DELETE FROM `card_feedbacks` WHERE `id` = :fid AND `card_id` = :cid');
+        $del->execute([':fid' => $feedbackId, ':cid' => $cardId]);
+        if ($del->rowCount() > 0 && is_string($att) && $att !== '') {
+            FeedbackUpload::delete($att);
+        }
+
         Session::flash('success', 'Masukan dihapus.');
-        Response::redirect('/manage#feedbackBox');
+        Response::redirect('/manage/feedbacks');
     }
 
     public function changePassword(): void
     {
         if (!Security::verifyCsrf()) {
-            Response::redirect('/manage');
+            Response::redirect('/manage/security');
         }
-        $cardId = $this->requireOwnerCardId();
+        $card = $this->requireActiveProCard();
+        $cardId = (int) $card['id'];
         $current = (string) ($_POST['current_password'] ?? '');
         $new = (string) ($_POST['new_password'] ?? '');
         $confirm = (string) ($_POST['confirm_password'] ?? '');
 
         if (strlen($new) < 6) {
             Session::flash('error', 'Password baru minimal 6 karakter.');
-            Response::redirect('/manage');
+            Response::redirect('/manage/security');
         }
         if ($new !== $confirm) {
             Session::flash('error', 'Konfirmasi password baru tidak cocok.');
-            Response::redirect('/manage');
+            Response::redirect('/manage/security');
         }
 
-        $pdo = Database::pdo();
-        $stmt = $pdo->prepare('SELECT `owner_password_hash` FROM `cards` WHERE `id` = :id LIMIT 1');
-        $stmt->execute([':id' => $cardId]);
-        $hash = (string) ($stmt->fetchColumn() ?: '');
-
-        if (!Security::verifySecret($current, $hash)) {
+        if (!Security::verifySecret($current, (string) ($card['owner_password_hash'] ?? ''))) {
             Session::flash('error', 'Password saat ini salah.');
-            Response::redirect('/manage');
+            Response::redirect('/manage/security');
         }
 
-        $pdo->prepare('UPDATE `cards` SET `owner_password_hash` = :h WHERE `id` = :id')
+        Database::pdo()->prepare('UPDATE `cards` SET `owner_password_hash` = :h WHERE `id` = :id')
             ->execute([':h' => Security::hashSecret($new), ':id' => $cardId]);
         Session::regenerate();
         Session::flash('success', 'Password portal pemilik berhasil diganti.');
-        Response::redirect('/manage');
+        Response::redirect('/manage/security');
     }
 
-    private function requireOwnerCardId(): int
+    /**
+     * @return array<string, mixed>
+     */
+    private function requireActiveProCard(): array
     {
         $owner = Session::owner();
         if ($owner === null) {
             Response::redirect('/manage/login');
         }
-        return (int) $owner['id'];
+        $cardId = (int) $owner['id'];
+        $stmt = Database::pdo()->prepare('SELECT * FROM `cards` WHERE `id` = :id LIMIT 1');
+        $stmt->execute([':id' => $cardId]);
+        $card = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (
+            !$card
+            || (string) $card['status'] === 'unclaimed'
+            || (string) $card['status'] === 'suspended'
+            || empty($card['owner_password_hash'])
+            || !Package::allowsManage((string) ($card['plan'] ?? 'basic'))
+        ) {
+            Session::clearOwner();
+            Session::flash('error', 'Sesi portal tidak aktif atau paket kartu bukan Pro.');
+            Response::redirect('/manage/login');
+        }
+
+        return $card;
+    }
+
+    /**
+     * @return array{total: int, unread: int}
+     */
+    private function feedbackStats(PDO $pdo, int $cardId): array
+    {
+        $stmt = $pdo->prepare(
+            'SELECT COUNT(*) AS total, SUM(CASE WHEN `is_read` = 0 THEN 1 ELSE 0 END) AS unread
+             FROM `card_feedbacks` WHERE `card_id` = :cid'
+        );
+        $stmt->execute([':cid' => $cardId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        return [
+            'total' => (int) ($row['total'] ?? 0),
+            'unread' => (int) ($row['unread'] ?? 0),
+        ];
     }
 }

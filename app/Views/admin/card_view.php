@@ -125,6 +125,7 @@ foreach ($dailySeries as $d) {
             <h2 class="card-title" style="margin-bottom:14px;">Informasi Bisnis &amp; Pemilik</h2>
             <div class="kv-list">
                 <div class="kv-row"><span class="kv-key">Nama Bisnis</span><span class="kv-val"><?= e((string) ($card['business_name'] ?: '-')) ?></span></div>
+                <div class="kv-row"><span class="kv-key">Paket</span><span class="kv-val"><span class="badge <?= e(\App\Core\Package::badgeClass((string) ($card['plan'] ?? 'basic'))) ?>"><?= e(\App\Core\Package::label((string) ($card['plan'] ?? 'basic'))) ?></span></span></div>
                 <div class="kv-row"><span class="kv-key">Alamat</span><span class="kv-val"><?= e((string) ($card['business_address'] ?: '-')) ?></span></div>
                 <div class="kv-row"><span class="kv-key">Place ID</span><span class="kv-val mono"><?= e((string) ($card['place_id'] ?: '-')) ?></span></div>
                 <div class="kv-row">
@@ -166,6 +167,13 @@ foreach ($dailySeries as $d) {
                                 <span style="font-size:11.5px;color:var(--text-subtle);"><?= e(date('d/m/Y H:i', strtotime((string) $fb['created_at']))) ?></span>
                             </div>
                             <p style="margin:0;font-size:13.5px;line-height:1.45;white-space:pre-wrap;"><?= e((string) $fb['message']) ?></p>
+                            <?php if (!empty($fb['attachment_file']) && !empty($fb['attachment_mime'])): ?>
+                                <div style="margin-top:8px;">
+                                    <a href="<?= e(url('/admin/cards/feedback-attachment?id=' . (int) $fb['id'])) ?>" target="_blank" rel="noopener noreferrer">
+                                        <img src="<?= e(url('/admin/cards/feedback-attachment?id=' . (int) $fb['id'])) ?>" alt="Lampiran masukan" style="width:92px;height:92px;object-fit:cover;border-radius:8px;border:1px solid var(--border);display:block;" loading="lazy">
+                                    </a>
+                                </div>
+                            <?php endif; ?>
                         </div>
                     <?php endforeach; ?>
                 </div>
@@ -179,6 +187,11 @@ foreach ($dailySeries as $d) {
                     <p class="card-desc">Tampil saat Mode kartu diset ke <strong>Mini Hub</strong>. Tombol utama Google Review selalu tampil paling atas tanpa filter bintang.</p>
                 </div>
             </div>
+            <?php if (!\App\Core\Package::allowsHub((string) ($card['plan'] ?? 'basic'))): ?>
+                <div class="alert alert-info">
+                    <strong>Terkunci (Paket 1 · Basic):</strong> Basic hanya mendukung Direct Redirect ke Google Review. Upgrade paket ke <strong>Medium</strong> atau <strong>Pro</strong> melalui menu Edit untuk mengaktifkan Mini Hub &amp; tautan.
+                </div>
+            <?php else: ?>
 
             <?php if (!empty($links)): ?>
                 <div class="table-wrap" style="margin-bottom:16px;">
@@ -254,6 +267,7 @@ foreach ($dailySeries as $d) {
                 </div>
                 <button type="submit" class="btn btn-primary btn-sm">+ Tambah Tautan Mini Hub</button>
             </form>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -314,25 +328,31 @@ foreach ($dailySeries as $d) {
 
         <div class="card">
             <div class="card-header" style="margin-bottom:10px;">
-                <h2 class="card-title">Akses Portal Pemilik</h2>
-                <?php if (!empty($card['owner_password_hash'])): ?>
+                <h2 class="card-title">Akses Portal Pemilik (Pro)</h2>
+                <?php if (!\App\Core\Package::allowsManage((string) ($card['plan'] ?? 'basic'))): ?>
+                    <span class="badge badge-unclaimed">Khusus Pro</span>
+                <?php elseif (!empty($card['owner_password_hash'])): ?>
                     <span class="badge badge-active">Aktif</span>
                 <?php else: ?>
                     <span class="badge badge-unclaimed">Belum Diatur</span>
                 <?php endif; ?>
             </div>
-            <p class="card-desc" style="margin-bottom:12px;">
-                Halaman terpisah (<a href="<?= e(url('/manage/login')) ?>" target="_blank" rel="noopener noreferrer"><code>/manage</code></a>) agar pemilik toko bisa lihat statistik, ganti mode, WiFi &amp; tautan Mini Hub sendiri.
-            </p>
-            <form method="post" action="<?= e(url('/admin/cards/owner-password')) ?>">
-                <?= csrf_field() ?>
-                <input type="hidden" name="card_id" value="<?= (int) $card['id'] ?>">
-                <div class="form-group">
-                    <label class="form-label" for="set_owner_password"><?= !empty($card['owner_password_hash']) ? 'Reset Password Pemilik' : 'Buat Password Pemilik' ?></label>
-                    <input class="form-control" type="text" id="set_owner_password" name="owner_password" minlength="6" placeholder="Min. 6 karakter" required>
-                </div>
-                <button type="submit" class="btn btn-secondary btn-sm btn-block"><?= !empty($card['owner_password_hash']) ? 'Reset Password /manage' : 'Aktifkan Akses /manage' ?></button>
-            </form>
+            <?php if (!\App\Core\Package::allowsManage((string) ($card['plan'] ?? 'basic'))): ?>
+                <p class="card-desc">Kartu ini memakai <strong><?= e(\App\Core\Package::label((string) ($card['plan'] ?? 'basic'))) ?></strong>. Akses <code>/manage</code>, kotak masuk masukan DB, dan upload foto bukti hanya aktif untuk <strong>Paket 3 · Pro</strong>.</p>
+            <?php else: ?>
+                <p class="card-desc" style="margin-bottom:12px;">
+                    Halaman terpisah (<a href="<?= e(url('/manage/login')) ?>" target="_blank" rel="noopener noreferrer"><code>/manage</code></a>) agar pemilik toko bisa lihat statistik, kotak masuk saran + foto, ganti mode, WiFi &amp; tautan Mini Hub sendiri.
+                </p>
+                <form method="post" action="<?= e(url('/admin/cards/owner-password')) ?>">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="card_id" value="<?= (int) $card['id'] ?>">
+                    <div class="form-group">
+                        <label class="form-label" for="set_owner_password"><?= !empty($card['owner_password_hash']) ? 'Reset Password Pemilik' : 'Buat Password Pemilik' ?></label>
+                        <input class="form-control" type="text" id="set_owner_password" name="owner_password" minlength="6" placeholder="Min. 6 karakter" required>
+                    </div>
+                    <button type="submit" class="btn btn-secondary btn-sm btn-block"><?= !empty($card['owner_password_hash']) ? 'Reset Password /manage' : 'Aktifkan Akses /manage' ?></button>
+                </form>
+            <?php endif; ?>
         </div>
     </div>
 </div>

@@ -1,5 +1,6 @@
 <?php
 use App\Core\Config;
+use App\Core\Package;
 use App\Core\QrCode;
 
 $cardId = (int) $card['id'];
@@ -14,14 +15,11 @@ $wifiPass = trim((string) ($card['wifi_password'] ?? ''));
 $activeLinks = is_array($activeLinks ?? null) ? $activeLinks : [];
 $hasOwnerAccess = !empty($hasOwnerAccess);
 
-// Deteksi otomatis paket dari kondisi asli kartu di DB:
-//  1 = Basic (Direct ke Google Review, jual lepas — bersih seperti referensi Google 4 warna)
-//  2 = Hub Jual Lepas (Direct ke Mini Hub, tanpa akses /manage)
-//  3 = Full Service (Mini Hub + Portal Pemilik /manage aktif)
-$autoPkg = 1;
-if ($cardMode === 'hub') {
-    $autoPkg = $hasOwnerAccess ? 3 : 2;
-}
+// Deteksi otomatis paket dari kolom plan DB (Single Source of Truth):
+//  1 = Basic (Direct ke Google Review)
+//  2 = Medium (Mini Hub jual lepas, tanpa /manage)
+//  3 = Pro (Full Service — Mini Hub + Portal /manage + Masukan DB)
+$autoPkg = Package::number((string) ($card['plan'] ?? 'basic'));
 $pkg = (int) ($_GET['pkg'] ?? $autoPkg);
 if (!in_array($pkg, [1, 2, 3], true)) {
     $pkg = $autoPkg;

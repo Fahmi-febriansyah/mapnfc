@@ -23,11 +23,20 @@
                     </select>
                 </div>
                 <div class="form-group">
+                    <label class="form-label" for="plan">Paket Produk *</label>
+                    <select class="form-control" id="plan" name="plan">
+                        <option value="basic">Paket 1 · Basic (Direct Google Review saja)</option>
+                        <option value="medium">Paket 2 · Medium (Mini Hub jual lepas, tanpa /manage)</option>
+                        <option value="pro">Paket 3 · Pro (Full Service + /manage + Upload Masukan)</option>
+                    </select>
+                </div>
+                <div class="form-group full" id="modeWrap" hidden>
                     <label class="form-label" for="mode">Mode Tujuan</label>
                     <select class="form-control" id="mode" name="mode">
-                        <option value="direct">Langsung ke Google Review</option>
-                        <option value="hub">Mini Hub (banyak tombol)</option>
+                        <option value="direct">Langsung ke Google Review (Direct)</option>
+                        <option value="hub">Mini Hub (Ulasan + Wi-Fi + Tautan)</option>
                     </select>
+                    <span class="form-help" id="planRuleHint"></span>
                 </div>
             </div>
 
@@ -73,21 +82,55 @@
                     <label class="form-label" for="owner_email">Email Pemilik (Opsional)</label>
                     <input class="form-control" type="email" id="owner_email" name="owner_email" placeholder="opsional@toko.com" maxlength="150">
                 </div>
-                <div class="form-group">
-                    <label class="form-label" for="owner_password">Password Portal Pemilik (Opsional)</label>
+                <div class="form-group full" id="ownerPassWrap" hidden>
+                    <label class="form-label" for="owner_password">Password Portal Pemilik /manage (Khusus Paket 3 · Pro)</label>
                     <input class="form-control" type="text" id="owner_password" name="owner_password" minlength="6" placeholder="Min. 6 karakter untuk login /manage">
-                    <span class="form-help">Isi kalau owner mau kelola Mini Hub, WiFi &amp; lihat statistik sendiri.</span>
+                    <span class="form-help">Hanya aktif untuk Paket 3 (Pro). Memberi akses dashboard statistik, kotak masuk saran &amp; lampiran foto.</span>
                 </div>
             </div>
 
             <input type="hidden" id="place_id" name="place_id" value="">
             <input type="hidden" name="code_length" value="7">
-            <input type="hidden" name="plan" value="basic">
 
             <button type="submit" class="btn btn-primary btn-block" style="margin-top:6px;">
                 Simpan &amp; Buat URL NFC + QR Sekarang
             </button>
         </form>
+        <script>
+        (function () {
+            var planSel = document.getElementById('plan');
+            var modeSel = document.getElementById('mode');
+            var modeWrap = document.getElementById('modeWrap');
+            var passWrap = document.getElementById('ownerPassWrap');
+            var passInput = document.getElementById('owner_password');
+            var hint = document.getElementById('planRuleHint');
+            function sync() {
+                var p = planSel.value;
+                if (p === 'basic') {
+                    modeSel.value = 'direct';
+                    modeWrap.hidden = true;
+                    passWrap.hidden = true;
+                    passInput.value = '';
+                    passInput.disabled = true;
+                } else if (p === 'medium') {
+                    modeSel.value = 'hub';
+                    modeWrap.hidden = false;
+                    hint.textContent = 'Paket Medium dikunci ke Mini Hub (jual lepas, tanpa akses /manage).';
+                    passWrap.hidden = true;
+                    passInput.value = '';
+                    passInput.disabled = true;
+                } else {
+                    modeSel.value = 'hub';
+                    modeWrap.hidden = false;
+                    hint.textContent = 'Paket Pro dapat Mini Hub, portal /manage, inbox masukan DB & upload foto bukti.';
+                    passWrap.hidden = false;
+                    passInput.disabled = false;
+                }
+            }
+            planSel.addEventListener('change', sync);
+            sync();
+        })();
+        </script>
     </div>
 
     <div>

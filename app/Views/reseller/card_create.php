@@ -30,11 +30,13 @@ $placesActive = !empty($placesStats['configured']);
                 </select>
             </div>
             <div class="form-group">
-                <label class="form-label" for="mode">Paket / Mode Tujuan</label>
-                <select class="form-control" id="mode" name="mode">
-                    <option value="direct">Paket 1 — Langsung ke Google Review</option>
-                    <option value="hub">Paket 2 / 3 — Mini Hub (Ulasan + Wi-Fi + Tautan)</option>
+                <label class="form-label" for="plan">Paket Produk *</label>
+                <select class="form-control" id="plan" name="plan">
+                    <option value="basic">Paket 1 · Basic (Direct Google Review saja)</option>
+                    <option value="medium">Paket 2 · Medium (Mini Hub jual lepas, tanpa /manage)</option>
+                    <option value="pro">Paket 3 · Pro (Full Service + /manage + Masukan)</option>
                 </select>
+                <input type="hidden" id="mode" name="mode" value="direct">
             </div>
         </div>
 
@@ -65,11 +67,11 @@ $placesActive = !empty($placesStats['configured']);
                 <input class="form-control mono" type="url" id="target_url" name="target_url" maxlength="500" placeholder="https://search.google.com/local/writereview?placeid=..." required>
                 <span class="form-help">Hanya mengizinkan HTTPS dari domain resmi Google.</span>
             </div>
-            <div class="form-group">
+            <div class="form-group" id="wifiSsidWrap" hidden>
                 <label class="form-label" for="wifi_ssid">Nama Wi-Fi Toko (Opsional)</label>
                 <input class="form-control" type="text" id="wifi_ssid" name="wifi_ssid" maxlength="100">
             </div>
-            <div class="form-group">
+            <div class="form-group" id="wifiPassWrap" hidden>
                 <label class="form-label" for="wifi_password">Password Wi-Fi (Opsional)</label>
                 <input class="form-control" type="text" id="wifi_password" name="wifi_password" maxlength="120">
             </div>
@@ -81,10 +83,10 @@ $placesActive = !empty($placesStats['configured']);
                 <label class="form-label" for="owner_email">Email Pemilik (Opsional)</label>
                 <input class="form-control" type="email" id="owner_email" name="owner_email" maxlength="150">
             </div>
-            <div class="form-group">
-                <label class="form-label" for="owner_password">Password Portal /manage (Paket 3 Opsional)</label>
+            <div class="form-group full" id="ownerPassWrap" hidden>
+                <label class="form-label" for="owner_password">Password Portal /manage (Khusus Paket 3 · Pro)</label>
                 <input class="form-control" type="text" id="owner_password" name="owner_password" minlength="6" placeholder="Min. 6 karakter">
-                <span class="form-help">Isi jika pembeli mengambil Paket 3 Full Service.</span>
+                <span class="form-help">Hanya aktif untuk Paket 3 (Pro).</span>
             </div>
         </div>
 
@@ -95,6 +97,27 @@ $placesActive = !empty($placesStats['configured']);
         </button>
     </form>
 </div>
+<script>
+(function () {
+    var planSel = document.getElementById('plan');
+    var modeIn = document.getElementById('mode');
+    var wSsid = document.getElementById('wifiSsidWrap');
+    var wPass = document.getElementById('wifiPassWrap');
+    var pWrap = document.getElementById('ownerPassWrap');
+    var pIn = document.getElementById('owner_password');
+    function sync() {
+        var p = planSel.value;
+        modeIn.value = (p === 'basic') ? 'direct' : 'hub';
+        wSsid.hidden = (p === 'basic');
+        wPass.hidden = (p === 'basic');
+        pWrap.hidden = (p !== 'pro');
+        pIn.disabled = (p !== 'pro');
+        if (p !== 'pro') pIn.value = '';
+    }
+    planSel.addEventListener('change', sync);
+    sync();
+})();
+</script>
 
 <?php if ($placesActive): ?>
 <script src="<?= e(url('/public/assets/js/places.js')) ?>"></script>

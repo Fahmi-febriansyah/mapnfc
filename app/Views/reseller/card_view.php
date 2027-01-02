@@ -58,6 +58,9 @@ $qrUrl = Config::qrUrl($code);
 
         <div class="card">
             <h2 class="card-title" style="margin-bottom:6px;">Tautan Mini Hub</h2>
+            <?php if (!\App\Core\Package::allowsHub((string) ($card['plan'] ?? 'basic'))): ?>
+                <div class="alert alert-info"><strong>Terkunci (Paket 1 · Basic):</strong> Basic hanya mendukung Direct Redirect. Upgrade ke Medium atau Pro melalui menu Edit untuk menambah tautan Mini Hub.</div>
+            <?php else: ?>
             <p class="card-desc" style="margin-bottom:12px;">Tampil bila Mode kartu diset ke <strong>Mini Hub</strong>.</p>
 
             <?php if (!empty($links)): ?>
@@ -124,6 +127,7 @@ $qrUrl = Config::qrUrl($code);
                 </div>
                 <button type="submit" class="btn btn-primary btn-sm">+ Tambah Tautan</button>
             </form>
+            <?php endif; ?>
         </div>
     </div>
 
@@ -178,19 +182,27 @@ $qrUrl = Config::qrUrl($code);
 
         <div class="card">
             <div class="card-header" style="margin-bottom:8px;">
-                <h2 class="card-title">Akses /manage (Paket 3)</h2>
-                <span class="badge <?= !empty($card['owner_password_hash']) ? 'badge-active' : 'badge-unclaimed' ?>">
-                    <?= !empty($card['owner_password_hash']) ? 'Aktif' : 'Belum Diatur' ?>
-                </span>
+                <h2 class="card-title">Akses /manage (Paket 3 · Pro)</h2>
+                <?php if (!\App\Core\Package::allowsManage((string) ($card['plan'] ?? 'basic'))): ?>
+                    <span class="badge badge-unclaimed">Khusus Pro</span>
+                <?php else: ?>
+                    <span class="badge <?= !empty($card['owner_password_hash']) ? 'badge-active' : 'badge-unclaimed' ?>">
+                        <?= !empty($card['owner_password_hash']) ? 'Aktif' : 'Belum Diatur' ?>
+                    </span>
+                <?php endif; ?>
             </div>
-            <form method="post" action="<?= e(url('/reseller/cards/owner-password')) ?>">
-                <?= csrf_field() ?>
-                <input type="hidden" name="card_id" value="<?= (int) $card['id'] ?>">
-                <div class="form-group">
-                    <input class="form-control" type="text" name="owner_password" minlength="6" placeholder="Password min. 6 karakter" required>
-                </div>
-                <button type="submit" class="btn btn-secondary btn-sm btn-block"><?= !empty($card['owner_password_hash']) ? 'Reset Password /manage' : 'Aktifkan Akses /manage' ?></button>
-            </form>
+            <?php if (!\App\Core\Package::allowsManage((string) ($card['plan'] ?? 'basic'))): ?>
+                <p class="card-desc">Kartu ini memakai <strong><?= e(\App\Core\Package::label((string) ($card['plan'] ?? 'basic'))) ?></strong>. Portal <code>/manage</code> hanya tersedia untuk <strong>Paket 3 · Pro</strong>.</p>
+            <?php else: ?>
+                <form method="post" action="<?= e(url('/reseller/cards/owner-password')) ?>">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="card_id" value="<?= (int) $card['id'] ?>">
+                    <div class="form-group">
+                        <input class="form-control" type="text" name="owner_password" minlength="6" placeholder="Password min. 6 karakter" required>
+                    </div>
+                    <button type="submit" class="btn btn-secondary btn-sm btn-block"><?= !empty($card['owner_password_hash']) ? 'Reset Password /manage' : 'Aktifkan Akses /manage' ?></button>
+                </form>
+            <?php endif; ?>
         </div>
     </div>
 </div>

@@ -21,7 +21,7 @@ ServerSignature Off
     # RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 
     # Block direct web access to internal directories
-    RewriteRule ^(app|config|database|logs|cron/lib)(/|$) - [F,L,NC]
+    RewriteRule ^(app|config|database|logs|storage|cron/lib)(/|$) - [F,L,NC]
 
     # Allow existing static assets inside public/
     RewriteCond %{REQUEST_FILENAME} -f [OR]

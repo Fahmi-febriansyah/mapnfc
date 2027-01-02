@@ -13,7 +13,7 @@ use RuntimeException;
 final class Database
 {
     /** Naikkan nilai ini jika ada perubahan struktur di schema.sql */
-    private const SCHEMA_VERSION = '2026-12-v5';
+    private const SCHEMA_VERSION = '2026-12-v6';
 
     private static ?PDO $pdo = null;
     private static bool $migrated = false;
@@ -249,6 +249,8 @@ final class Database
                     `customer_name` VARCHAR(80) NULL,
                     `customer_contact` VARCHAR(120) NULL,
                     `message` TEXT NOT NULL,
+                    `attachment_file` VARCHAR(80) NULL,
+                    `attachment_mime` VARCHAR(40) NULL,
                     `is_read` TINYINT(1) NOT NULL DEFAULT 0,
                     `ip_hash` CHAR(64) NOT NULL,
                     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -260,6 +262,29 @@ final class Database
         } catch (PDOException $e) {
             $allOk = false;
             Logger::warning('Migrasi tabel card_feedbacks gagal', ['msg' => $e->getMessage()]);
+        }
+
+        // Migrasi v6: 3 paket tegas (basic, medium, pro) + kolom lampiran foto masukan
+        try {
+            $planCol = $pdo->query("SHOW COLUMNS FROM `cards` LIKE 'plan'")->fetch(PDO::FETCH_ASSOC);
+            $planType = strtolower((string) ($planCol['Type'] ?? ''));
+            if ($planType !== '' && strpos($planType, "'medium'") === false) {
+                $pdo->exec("ALTER TABLE `cards` MODIFY COLUMN `plan` ENUM('basic', 'medium', 'pro') NOT NULL DEFAULT 'basic'");
+                $pdo->exec("UPDATE `cards` SET `plan` = 'pro' WHERE `owner_password_hash` IS NOT NULL AND `owner_password_hash` <> ''");
+                $pdo->exec("UPDATE `cards` SET `plan` = 'medium' WHERE `mode` = 'hub' AND (`owner_password_hash` IS NULL OR `owner_password_hash` = '')");
+                $pdo->exec("UPDATE `cards` SET `mode` = 'direct', `owner_password_hash` = NULL WHERE `plan` = 'basic'");
+                Logger::info('Auto-migrate v6: ENUM cards.plan diperbarui ke basic/medium/pro');
+            }
+
+            $attCol = $pdo->query("SHOW COLUMNS FROM `card_feedbacks` LIKE 'attachment_file'")->fetch(PDO::FETCH_ASSOC);
+            if (!$attCol) {
+                $pdo->exec('ALTER TABLE `card_feedbacks` ADD COLUMN `attachment_file` VARCHAR(80) NULL AFTER `message`');
+                $pdo->exec('ALTER TABLE `card_feedbacks` ADD COLUMN `attachment_mime` VARCHAR(40) NULL AFTER `attachment_file`');
+                Logger::info('Auto-migrate v6: kolom attachment pada card_feedbacks ditambahkan');
+            }
+        } catch (PDOException $e) {
+            $allOk = false;
+            Logger::warning('Migrasi v6 gagal', ['msg' => $e->getMessage()]);
         }
 
         // Seed admin awal jika tabel masih kosong
