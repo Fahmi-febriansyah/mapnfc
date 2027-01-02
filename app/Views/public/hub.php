@@ -44,9 +44,6 @@ if ($rawOwnerWa !== '') {
 }
 if ($ownerWaNum === '' && !empty($links)) {
     foreach ($links as $lnk) {
-        if (($lnk['type'] ?? '') !== 'whatsapp') {
-            continue;
-        }
         $lnkUrl = trim((string) ($lnk['url'] ?? ''));
         $parts = @parse_url($lnkUrl);
         $host = strtolower((string) ($parts['host'] ?? ''));

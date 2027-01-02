@@ -6,6 +6,7 @@ namespace App\Controllers;
 use App\Core\Config;
 use App\Core\Database;
 use App\Core\FeedbackUpload;
+use App\Core\GowaService;
 use App\Core\Logger;
 use App\Core\Package;
 use App\Core\Response;
@@ -190,12 +191,14 @@ final class RedirectController
             exit;
         };
 
-        // Same-Origin guard (jika browser mengirim Origin / Referer)
-        $expectedHost = strtolower((string) parse_url(Config::appUrl(), PHP_URL_HOST));
+        // Same-Origin guard (cocokkan terhadap APP_URL host maupun HTTP_HOST saat ini)
+        $appHost = strtolower((string) parse_url(Config::appUrl(), PHP_URL_HOST));
+        $reqHost = strtolower((string) preg_replace('/:\d+$/', '', Config::safeHost()));
         $originHeader = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
         if ($originHeader !== '') {
             $originHost = strtolower((string) parse_url($originHeader, PHP_URL_HOST));
-            if ($originHost === '' || ($expectedHost !== '' && $originHost !== $expectedHost)) {
+            $allowedHosts = array_filter([$appHost, $reqHost]);
+            if ($originHost === '' || (!empty($allowedHosts) && !in_array($originHost, $allowedHosts, true))) {
                 $respond(false, 'Permintaan ditolak (origin tidak cocok).', 403);
             }
         }
@@ -227,7 +230,7 @@ final class RedirectController
         }
 
         $pdo = Database::pdo();
-        $stmt = $pdo->prepare("SELECT `id`, `business_name`, `status`, `mode`, `plan` FROM `cards` WHERE `code` = :code LIMIT 1");
+        $stmt = $pdo->prepare("SELECT `id`, `business_name`, `status`, `mode`, `plan`, `owner_wa` FROM `cards` WHERE `code` = :code LIMIT 1");
         $stmt->execute([':code' => $code]);
         $card = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -296,10 +299,45 @@ final class RedirectController
             ]);
         } catch (\Throwable $e) {
             FeedbackUpload::delete($attachmentFile);
-            throw $e;
+            Logger::error('Gagal simpan masukan pelanggan', ['card_id' => $cardId, 'msg' => $e->getMessage()]);
+            $respond(false, 'Masukan belum bisa disimpan saat ini. Silakan coba lagi sebentar lagi.', 500);
         }
 
         Security::rateLimitHit($rlKey, 5, 900, 900);
+
+        // Kirim notifikasi WA otomatis ke owner via GoWA (non-fatal)
+        $ownerWaTarget = trim((string) ($card['owner_wa'] ?? ''));
+        if ($ownerWaTarget === '') {
+            $waLinkStmt = $pdo->prepare('SELECT `url` FROM `card_links` WHERE `card_id` = :cid AND `is_active` = 1 ORDER BY `sort_order` ASC, `id` ASC');
+            $waLinkStmt->execute([':cid' => $cardId]);
+            foreach ($waLinkStmt->fetchAll(PDO::FETCH_COLUMN) as $u) {
+                $parts = @parse_url((string) $u);
+                $h = strtolower((string) ($parts['host'] ?? ''));
+                $cand = '';
+                if ($h === 'wa.me' || $h === 'www.wa.me') {
+                    $cand = preg_replace('/[^0-9]/', '', (string) ($parts['path'] ?? '')) ?? '';
+                } elseif ($h === 'api.whatsapp.com' || $h === 'web.whatsapp.com') {
+                    parse_str((string) ($parts['query'] ?? ''), $qs);
+                    $cand = preg_replace('/[^0-9]/', '', (string) ($qs['phone'] ?? '')) ?? '';
+                }
+                if ($cand !== '' && preg_match('/^[0-9]{9,15}$/', $cand)) {
+                    $ownerWaTarget = $cand;
+                    break;
+                }
+            }
+        }
+        if ($ownerWaTarget !== '') {
+            GowaService::notifyOwnerFeedback([
+                'owner_wa' => $ownerWaTarget,
+                'business_name' => (string) ($card['business_name'] ?: $code),
+                'rating' => $rating,
+                'customer_name' => $customerName,
+                'customer_contact' => $customerContact,
+                'message' => $message,
+                'has_photo' => ($attachmentFile !== null),
+            ]);
+        }
+
         $respond(true, 'Terima kasih! Masukan Anda sudah diterima oleh pemilik ' . ((string) ($card['business_name'] ?: 'toko')) . '.');
     }
 

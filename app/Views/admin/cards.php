@@ -72,7 +72,7 @@
                     <th>Batch</th>
                     <th>Tipe</th>
                     <th>Status</th>
-                    <th>Mode</th>
+                    <th>Paket</th>
                     <th>Toko / Pemilik</th>
                     <th>Tap</th>
                     <th>Aksi</th>
@@ -85,7 +85,7 @@
                         <td class="mono" style="font-size:12px;"><?= e((string) $c['batch_code']) ?></td>
                         <td><span class="badge badge-<?= e((string) $c['card_type']) ?>"><?= e(Config::cardTypeLabel((string) $c['card_type'])) ?></span></td>
                         <td><span class="badge badge-<?= e((string) $c['status']) ?>"><?= e(Config::statusLabel((string) $c['status'])) ?></span></td>
-                        <td><span class="badge badge-<?= e((string) $c['mode']) ?>"><?= e(Config::modeLabel((string) $c['mode'])) ?></span></td>
+                        <td><span class="badge <?= e(\App\Core\Package::badgeClass((string) ($c['plan'] ?? 'basic'))) ?>"><?= e(\App\Core\Package::shortLabel((string) ($c['plan'] ?? 'basic'))) ?></span></td>
                         <td>
                             <?php if (!empty($c['business_name'])): ?>
                                 <strong><?= e((string) $c['business_name']) ?></strong>

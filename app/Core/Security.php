@@ -158,11 +158,17 @@ final class Security
     public static function validateHubUrl(string $url): ?string
     {
         $url = trim($url);
-        if ($url === '' || strlen($url) > 500) {
+        if ($url === '' || strlen($url) > 500 || preg_match('/[\r\n\x00-\x1F\x7F]/', $url)) {
             return null;
         }
-        if (preg_match('/^(tel:|mailto:)/i', $url)) {
-            return $url;
+        if (stripos($url, 'tel:') === 0) {
+            return preg_match('/^tel:\+?[0-9\-\s()]{5,25}$/i', $url) ? $url : null;
+        }
+        if (stripos($url, 'mailto:') === 0) {
+            $emailPart = substr($url, 7);
+            $qPos = strpos($emailPart, '?');
+            $addr = ($qPos !== false) ? substr($emailPart, 0, $qPos) : $emailPart;
+            return filter_var($addr, FILTER_VALIDATE_EMAIL) ? $url : null;
         }
         if (!filter_var($url, FILTER_VALIDATE_URL)) {
             return null;
@@ -194,6 +200,19 @@ final class Security
 
     public static function clientIp(): string
     {
+        if (Env::bool('TRUSTED_PROXY', false)) {
+            $cfIp = trim((string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
+            if ($cfIp !== '' && filter_var($cfIp, FILTER_VALIDATE_IP)) {
+                return $cfIp;
+            }
+            $xff = trim((string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''));
+            if ($xff !== '') {
+                $first = trim(explode(',', $xff)[0]);
+                if ($first !== '' && filter_var($first, FILTER_VALIDATE_IP)) {
+                    return $first;
+                }
+            }
+        }
         $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
         return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : '0.0.0.0';
     }

@@ -6,6 +6,9 @@ logs/*.log
 logs/*.log.*
 !logs/.gitkeep
 database/.migrated
+storage/feedback_uploads/*
+!storage/feedback_uploads/.htaccess
+!storage/feedback_uploads/index.html
 
 # Local / OS / IDE
 .DS_Store

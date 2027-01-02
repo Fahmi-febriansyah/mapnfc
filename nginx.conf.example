@@ -16,7 +16,7 @@ server {
     location ~ /\.(?!well-known) {
         deny all;
     }
-    location ~* ^/(app|config|database|logs)(/|$) {
+    location ~* ^/(app|config|database|logs|storage)(/|$) {
         deny all;
     }
     location ~* \.(env|sql|log|md|bak|tmp)$ {

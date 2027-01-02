@@ -470,14 +470,19 @@ try {
         'type' => get_class($e),
         'msg' => $e->getMessage(),
     ]);
+    $wantsJson = strpos(strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json') !== false;
+    $errMsg = Config::isDebug()
+        ? $e->getMessage()
+        : 'Terjadi gangguan teknis sementara. Silakan coba lagi beberapa saat lagi.';
+    if ($wantsJson) {
+        Response::json(['ok' => false, 'message' => $errMsg, 'ref' => 'REF-' . Logger::requestId()], 500);
+    }
     http_response_code(500);
     Response::view('public/status', [
         'title' => 'Kendala Sistem',
         'heading' => 'Gangguan Sementara',
         'kind' => 'error',
         'code' => 'REF-' . Logger::requestId(),
-        'message' => Config::isDebug()
-            ? $e->getMessage()
-            : 'Terjadi gangguan teknis sementara. Silakan coba lagi beberapa saat lagi.',
+        'message' => $errMsg,
     ], null);
 }

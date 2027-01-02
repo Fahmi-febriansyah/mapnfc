@@ -25,7 +25,7 @@
                     <th>Kode</th>
                     <th>Nama Toko</th>
                     <th>Tipe</th>
-                    <th>Mode</th>
+                    <th>Paket</th>
                     <th>Status</th>
                     <th>Tap</th>
                     <th>Aksi</th>
@@ -40,7 +40,7 @@
                             <div class="form-help"><?= e((string) ($c['owner_name'] ?: '-')) ?></div>
                         </td>
                         <td><span class="badge badge-<?= e((string) $c['card_type']) ?>"><?= e(Config::cardTypeLabel((string) $c['card_type'])) ?></span></td>
-                        <td><span class="badge badge-<?= e((string) $c['mode']) ?>"><?= e(Config::modeLabel((string) $c['mode'])) ?></span></td>
+                        <td><span class="badge <?= e(\App\Core\Package::badgeClass((string) ($c['plan'] ?? 'basic'))) ?>"><?= e(\App\Core\Package::shortLabel((string) ($c['plan'] ?? 'basic'))) ?></span></td>
                         <td><span class="badge badge-<?= e((string) $c['status']) ?>"><?= e(Config::statusLabel((string) $c['status'])) ?></span></td>
                         <td><?= (int) $c['total_taps'] ?></td>
                         <td>

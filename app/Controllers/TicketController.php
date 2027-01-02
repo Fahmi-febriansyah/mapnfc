@@ -6,6 +6,7 @@ namespace App\Controllers;
 use App\Core\Database;
 use App\Core\GowaService;
 use App\Core\Logger;
+use App\Core\Package;
 use App\Core\Response;
 use App\Core\Security;
 use App\Core\Session;
@@ -345,6 +346,7 @@ final class TicketController
             'title' => 'Bantuan & Tiket',
             'tickets' => $stmt->fetchAll(PDO::FETCH_ASSOC),
             'ownerNav' => 'tickets',
+            'unreadFeedbackCount' => $this->unreadFeedbackCount($cid),
             'flashes' => Session::consumeFlashes(),
         ], 'layouts/owner');
     }
@@ -414,6 +416,7 @@ final class TicketController
             'ticket' => $ticket,
             'messages' => $this->loadMessages($id),
             'ownerNav' => 'tickets',
+            'unreadFeedbackCount' => $this->unreadFeedbackCount((int) $owner['id']),
             'flashes' => Session::consumeFlashes(),
         ], 'layouts/owner');
     }
@@ -589,10 +592,34 @@ final class TicketController
      */
     private function requireOwner(): array
     {
-        $owner = Session::owner();
-        if ($owner === null) {
+        $sess = Session::owner();
+        if ($sess === null) {
             Response::redirect('/manage/login');
         }
-        return $owner;
+        $stmt = Database::pdo()->prepare('SELECT `id`, `code`, `business_name`, `status`, `plan`, `owner_password_hash` FROM `cards` WHERE `id` = :id LIMIT 1');
+        $stmt->execute([':id' => (int) $sess['id']]);
+        $card = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (
+            !$card
+            || (string) $card['status'] !== 'active'
+            || empty($card['owner_password_hash'])
+            || !Package::allowsManage((string) ($card['plan'] ?? 'basic'))
+        ) {
+            Session::clearOwner();
+            Session::flash('error', 'Sesi portal tidak aktif atau paket kartu bukan Pro.');
+            Response::redirect('/manage/login');
+        }
+        return $card;
+    }
+
+    private function unreadFeedbackCount(int $cardId): int
+    {
+        try {
+            $stmt = Database::pdo()->prepare('SELECT COUNT(*) FROM `card_feedbacks` WHERE `card_id` = :cid AND `is_read` = 0');
+            $stmt->execute([':cid' => $cardId]);
+            return (int) $stmt->fetchColumn();
+        } catch (\Throwable $e) {
+            return 0;
+        }
     }
 }

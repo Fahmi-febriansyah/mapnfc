@@ -212,6 +212,53 @@ final class GowaService
         }
     }
 
+    /**
+     * Kirim notifikasi WA otomatis ke pemilik toko saat ada kritik/saran baru (rating 1–3, khusus Pro).
+     * Tidak pernah melempar exception agar simpan masukan pelanggan tetap sukses dan cepat.
+     *
+     * @param array<string, mixed> $info
+     */
+    public static function notifyOwnerFeedback(array $info): void
+    {
+        try {
+            $cfg = self::config();
+            if ($cfg['base_url'] === '' || $cfg['password'] === '') {
+                return;
+            }
+            $ownerWa = self::formatTarget((string) ($info['owner_wa'] ?? ''));
+            if ($ownerWa === '') {
+                return;
+            }
+
+            $biz = (string) ($info['business_name'] ?? 'Toko Anda');
+            $rating = max(1, min(3, (int) ($info['rating'] ?? 1)));
+            $stars = str_repeat('★', $rating) . str_repeat('☆', 5 - $rating);
+            $custName = trim((string) ($info['customer_name'] ?? '')) ?: 'Anonim';
+            $custContact = trim((string) ($info['customer_contact'] ?? ''));
+            $excerpt = mb_substr(trim((string) ($info['message'] ?? '')), 0, 350, 'UTF-8');
+            $hasPhoto = !empty($info['has_photo']);
+            $manageUrl = Config::fullUrl('/manage/feedbacks');
+
+            $lines = [
+                "[Masukan Pelanggan] {$biz}",
+                "Rating: {$stars} ({$rating}/5)",
+                "Dari: {$custName}" . ($custContact !== '' ? " ({$custContact})" : ''),
+                '',
+                $excerpt,
+            ];
+            if ($hasPhoto) {
+                $lines[] = '';
+                $lines[] = 'Lampiran: 1 foto bukti (lihat di dashboard).';
+            }
+            $lines[] = '';
+            $lines[] = 'Buka kotak masuk: ' . $manageUrl;
+
+            self::sendText($ownerWa, implode("\n", $lines));
+        } catch (\Throwable $e) {
+            Logger::warning('notifyOwnerFeedback gagal', ['msg' => $e->getMessage()]);
+        }
+    }
+
     private static function pick(string $key, string $default = ''): string
     {
         $val = Env::get($key);
