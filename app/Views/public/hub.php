@@ -31,6 +31,45 @@ $iconSvg = static function (string $type): string {
 
 $starSvg = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.2l2.9 6.26 6.86.72-5.12 4.65 1.44 6.75L12 17.16 5.92 20.58l1.44-6.75L2.24 9.18l6.86-.72L12 2.2z"/></svg>';
 $googleGSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29a7.18 7.18 0 0 1 0-4.58V6.62H1.29a12 12 0 0 0 0 10.76l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>';
+
+// Deteksi kanal kritik/saran pemilik (WhatsApp & Email) tanpa butuh migrasi DB.
+$ownerWaNum = '';
+$rawOwnerWa = trim((string) ($card['owner_wa'] ?? ''));
+if ($rawOwnerWa !== '') {
+    $normWa = Security::normalizeWa($rawOwnerWa);
+    if (preg_match('/^[0-9]{9,15}$/', $normWa)) {
+        $ownerWaNum = $normWa;
+    }
+}
+if ($ownerWaNum === '' && !empty($links)) {
+    foreach ($links as $lnk) {
+        if (($lnk['type'] ?? '') !== 'whatsapp') {
+            continue;
+        }
+        $lnkUrl = trim((string) ($lnk['url'] ?? ''));
+        $parts = @parse_url($lnkUrl);
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        $path = (string) ($parts['path'] ?? '');
+        $query = (string) ($parts['query'] ?? '');
+        $candidate = '';
+        if ($host === 'wa.me' || $host === 'www.wa.me') {
+            $candidate = preg_replace('/[^0-9]/', '', $path) ?? '';
+        } elseif ($host === 'api.whatsapp.com' || $host === 'web.whatsapp.com') {
+            parse_str($query, $qs);
+            $candidate = preg_replace('/[^0-9]/', '', (string) ($qs['phone'] ?? '')) ?? '';
+        }
+        if ($candidate !== '' && preg_match('/^[0-9]{9,15}$/', $candidate)) {
+            $ownerWaNum = $candidate;
+            break;
+        }
+    }
+}
+
+$ownerEmail = '';
+$rawOwnerEmail = trim((string) ($card['owner_email'] ?? ''));
+if ($rawOwnerEmail !== '' && filter_var($rawOwnerEmail, FILTER_VALIDATE_EMAIL)) {
+    $ownerEmail = $rawOwnerEmail;
+}
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -104,23 +143,91 @@ $googleGSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" 
             </div>
         </section>
 
-        <!-- 2. Primary Google Review CTA (Tanpa review gating, teks universal) -->
-        <section class="mod-card">
+        <!-- 2. Interactive 5-Star Rating Card (Patuh Google: tanpa review gating) -->
+        <section class="mod-card review-card" id="reviewCard">
             <div class="review-head">
                 <span class="review-pill">Ulasan Google</span>
-                <div class="review-stars" aria-hidden="true">
-                    <?= $starSvg . $starSvg . $starSvg . $starSvg . $starSvg ?>
-                </div>
+                <span class="review-hint" id="ratingLabel">Ketuk bintang</span>
             </div>
 
             <h2 class="review-title">Bagaimana pengalaman Anda?</h2>
-            <p class="review-desc">Ceritakan pengalaman Anda. Ulasan jujur Anda membantu kami menjadi lebih baik.</p>
+            <p class="review-desc">Pilih jumlah bintang sesuai pengalaman Anda hari ini.</p>
 
-            <a class="review-cta" href="<?= e($reviewUrl) ?>" rel="noopener noreferrer">
-                <span class="g-badge"><?= $googleGSvg ?></span>
-                <span class="review-cta-label">Tulis Ulasan di Google</span>
-                <svg class="review-cta-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
-            </a>
+            <!-- Tombol 1–5 bintang interaktif -->
+            <div class="star-picker" role="group" aria-label="Pilih rating bintang 1 sampai 5">
+                <?php for ($s = 1; $s <= 5; $s++): ?>
+                    <button
+                        type="button"
+                        class="star-btn"
+                        data-rating="<?= $s ?>"
+                        aria-label="<?= $s ?> bintang"
+                        aria-pressed="false"
+                    >
+                        <?= $starSvg ?>
+                    </button>
+                <?php endfor; ?>
+            </div>
+
+            <!-- Panel hasil bintang 4–5 (langsung arahkan ke Google Review) -->
+            <div class="rating-panel rating-panel-high" id="panelHigh" hidden>
+                <p class="rating-msg" id="highMsg">Terima kasih! Membuka halaman ulasan Google...</p>
+                <a class="review-cta" id="highReviewLink" href="<?= e($reviewUrl) ?>" rel="noopener noreferrer">
+                    <span class="g-badge"><?= $googleGSvg ?></span>
+                    <span class="review-cta-label">Tulis Ulasan di Google</span>
+                    <svg class="review-cta-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+                </a>
+                <button type="button" class="rating-cancel-btn" id="cancelRedirectBtn">Batal, ganti bintang</button>
+            </div>
+
+            <!-- Panel hasil bintang 1–3 (kritik/saran + tetap tampil akses Google Review!) -->
+            <div class="rating-panel rating-panel-low" id="panelLow" hidden>
+                <div class="feedback-head">
+                    <strong class="feedback-title">Maaf belum sesuai harapan Anda.</strong>
+                    <p class="feedback-sub">Sampaikan masukan langsung ke pemilik agar segera kami perbaiki — atau tetap tulis ulasan di Google.</p>
+                </div>
+
+                <?php if ($ownerWaNum !== '' || $ownerEmail !== ''): ?>
+                    <label class="sr-only" for="feedbackText">Kritik atau saran Anda</label>
+                    <textarea
+                        id="feedbackText"
+                        class="feedback-textarea"
+                        rows="3"
+                        maxlength="500"
+                        placeholder="Tulis kritik atau saran Anda (opsional)..."
+                    ></textarea>
+
+                    <div class="feedback-actions">
+                        <?php if ($ownerWaNum !== ''): ?>
+                            <a class="feedback-btn feedback-btn-wa" id="feedbackWaBtn" href="https://wa.me/<?= e($ownerWaNum) ?>" target="_blank" rel="noopener noreferrer">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+                                <span>Kirim Masukan via WhatsApp</span>
+                            </a>
+                        <?php endif; ?>
+
+                        <?php if ($ownerEmail !== ''): ?>
+                            <a class="feedback-btn <?= $ownerWaNum !== '' ? 'feedback-btn-secondary' : 'feedback-btn-wa' ?>" id="feedbackEmailBtn" href="mailto:<?= e($ownerEmail) ?>">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/></svg>
+                                <span>Kirim Masukan via Email</span>
+                            </a>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
+
+                <a class="review-cta review-cta-outline" href="<?= e($reviewUrl) ?>" rel="noopener noreferrer">
+                    <span class="g-badge"><?= $googleGSvg ?></span>
+                    <span class="review-cta-label">Tetap tulis ulasan di Google</span>
+                    <svg class="review-cta-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+                </a>
+            </div>
+
+            <!-- Akses langsung Google Review selalu terlihat sebelum memilih bintang -->
+            <div class="direct-review-foot" id="directReviewFoot">
+                <a class="direct-review-link" href="<?= e($reviewUrl) ?>" rel="noopener noreferrer">
+                    <span class="g-mini"><?= $googleGSvg ?></span>
+                    <span>Langsung tulis ulasan di Google</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+                </a>
+            </div>
         </section>
 
         <!-- 3. WiFi Tamu (Dinamis: hanya tampil jika Nama WiFi diisi) -->
@@ -199,10 +306,129 @@ $googleGSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" 
     </div>
 </main>
 
-<?php if ($wifiSsid !== ''): ?>
 <script>
 (function () {
-  // Modal QR Wi-Fi Auto-Connect
+  // Interactive 5-Star Rating (patuh kebijakan Google: tanpa review gating)
+  var reviewUrl = <?= json_encode($reviewUrl, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+  var businessName = <?= json_encode($businessName, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+  var ownerWa = <?= json_encode($ownerWaNum, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+  var ownerEmail = <?= json_encode($ownerEmail, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+
+  var starBtns = Array.prototype.slice.call(document.querySelectorAll('.star-btn'));
+  var ratingLabel = document.getElementById('ratingLabel');
+  var panelHigh = document.getElementById('panelHigh');
+  var panelLow = document.getElementById('panelLow');
+  var highMsg = document.getElementById('highMsg');
+  var cancelBtn = document.getElementById('cancelRedirectBtn');
+  var directFoot = document.getElementById('directReviewFoot');
+  var feedbackText = document.getElementById('feedbackText');
+  var feedbackWaBtn = document.getElementById('feedbackWaBtn');
+  var feedbackEmailBtn = document.getElementById('feedbackEmailBtn');
+
+  var labels = {
+    1: 'Sangat kurang',
+    2: 'Kurang puas',
+    3: 'Cukup',
+    4: 'Puas',
+    5: 'Sangat puas'
+  };
+  var selectedRating = 0;
+  var redirectTimer = null;
+
+  function clearRedirect() {
+    if (redirectTimer) {
+      clearTimeout(redirectTimer);
+      redirectTimer = null;
+    }
+  }
+
+  function paintStars(rating) {
+    starBtns.forEach(function (btn) {
+      var val = parseInt(btn.getAttribute('data-rating'), 10);
+      var on = val <= rating;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-pressed', val === rating ? 'true' : 'false');
+    });
+  }
+
+  function buildFeedbackMessage() {
+    var msg = (feedbackText && feedbackText.value ? feedbackText.value.trim() : '');
+    var lines = [
+      'Halo ' + businessName + ',',
+      'Saya ingin menyampaikan masukan (rating ' + selectedRating + '/5 bintang).'
+    ];
+    if (msg) {
+      lines.push('');
+      lines.push('Masukan:');
+      lines.push(msg);
+    }
+    return lines.join('\n');
+  }
+
+  function syncFeedbackLinks() {
+    if (selectedRating < 1 || selectedRating > 3) return;
+    var body = buildFeedbackMessage();
+    if (feedbackWaBtn && ownerWa) {
+      feedbackWaBtn.href = 'https://wa.me/' + ownerWa + '?text=' + encodeURIComponent(body);
+    }
+    if (feedbackEmailBtn && ownerEmail) {
+      var subject = 'Masukan Pelanggan — ' + businessName + ' (' + selectedRating + '/5)';
+      feedbackEmailBtn.href = 'mailto:' + ownerEmail + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body);
+    }
+  }
+
+  if (feedbackText) {
+    feedbackText.addEventListener('input', syncFeedbackLinks);
+  }
+
+  starBtns.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var rating = parseInt(btn.getAttribute('data-rating'), 10);
+      selectedRating = rating;
+      clearRedirect();
+      paintStars(rating);
+
+      if (ratingLabel) {
+        ratingLabel.textContent = rating + '/5 · ' + (labels[rating] || '');
+        ratingLabel.classList.add('selected');
+      }
+      if (directFoot) {
+        directFoot.hidden = true;
+      }
+
+      if (rating >= 4) {
+        if (panelLow) panelLow.hidden = true;
+        if (panelHigh) panelHigh.hidden = false;
+        if (highMsg) {
+          highMsg.textContent = (rating === 5 ? 'Luar biasa! ' : 'Terima kasih! ') + 'Membuka ulasan Google...';
+        }
+        if (cancelBtn) cancelBtn.hidden = false;
+        redirectTimer = setTimeout(function () {
+          window.location.href = reviewUrl;
+        }, 700);
+      } else {
+        if (panelHigh) panelHigh.hidden = true;
+        if (panelLow) panelLow.hidden = false;
+        syncFeedbackLinks();
+      }
+    });
+  });
+
+  if (cancelBtn) {
+    cancelBtn.addEventListener('click', function () {
+      clearRedirect();
+      selectedRating = 0;
+      paintStars(0);
+      if (panelHigh) panelHigh.hidden = true;
+      if (directFoot) directFoot.hidden = false;
+      if (ratingLabel) {
+        ratingLabel.textContent = 'Ketuk bintang';
+        ratingLabel.classList.remove('selected');
+      }
+    });
+  }
+
+  // Modal QR Wi-Fi Auto-Connect & Salin Password (bila card punya Wi-Fi)
   var modal = document.getElementById('wifiQrModal');
   var openBtn = document.getElementById('openWifiQrBtn');
   var closeBtn = document.getElementById('closeWifiQrBtn');
@@ -222,21 +448,29 @@ $googleGSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" 
     if (e.key === 'Escape') setModal(false);
   });
 
-  // Salin password Wi-Fi
   var btn = document.getElementById('copyWifiBtn');
   var val = document.getElementById('wifiPassVal');
-  if (!btn || !val) return;
-  var copyHtml = btn.innerHTML;
-  var doneHtml = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg><span>Disalin</span>';
+  if (btn && val) {
+    var copyHtml = btn.innerHTML;
+    var doneHtml = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg><span>Disalin</span>';
 
-  function finish() {
-    btn.innerHTML = doneHtml;
-    setTimeout(function () { btn.innerHTML = copyHtml; }, 1600);
-  }
-  btn.addEventListener('click', function () {
-    var text = val.textContent || '';
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(finish).catch(function () {
+    function finish() {
+      btn.innerHTML = doneHtml;
+      setTimeout(function () { btn.innerHTML = copyHtml; }, 1600);
+    }
+    btn.addEventListener('click', function () {
+      var text = val.textContent || '';
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(finish).catch(function () {
+          var ta = document.createElement('textarea');
+          ta.value = text;
+          document.body.appendChild(ta);
+          ta.select();
+          try { document.execCommand('copy'); } catch (e) {}
+          document.body.removeChild(ta);
+          finish();
+        });
+      } else {
         var ta = document.createElement('textarea');
         ta.value = text;
         document.body.appendChild(ta);
@@ -244,19 +478,10 @@ $googleGSvg = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" 
         try { document.execCommand('copy'); } catch (e) {}
         document.body.removeChild(ta);
         finish();
-      });
-    } else {
-      var ta = document.createElement('textarea');
-      ta.value = text;
-      document.body.appendChild(ta);
-      ta.select();
-      try { document.execCommand('copy'); } catch (e) {}
-      document.body.removeChild(ta);
-      finish();
-    }
-  });
+      }
+    });
+  }
 })();
 </script>
-<?php endif; ?>
 </body>
 </html>
