@@ -26,7 +26,7 @@ if ($admin && !empty($admin['name'])) {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= e(url('/public/assets/css/admin.css')) ?>">
+    <link rel="stylesheet" href="<?= e(Config::asset('/public/assets/css/admin.css')) ?>">
 </head>
 <body>
 <div class="app-shell">
@@ -119,6 +119,6 @@ if ($admin && !empty($admin['name'])) {
     </div>
 </div>
 
-<script src="<?= e(url('/public/assets/js/admin.js')) ?>"></script>
+<script src="<?= e(Config::asset('/public/assets/js/admin.js')) ?>"></script>
 </body>
 </html>

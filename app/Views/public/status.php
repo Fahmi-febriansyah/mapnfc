@@ -11,7 +11,7 @@ if ($kind === 'suspended' || $kind === 'error') {
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title><?= e($title) ?> — Desadroid</title>
     <meta name="theme-color" content="#13342a">
     <link rel="icon" type="image/svg+xml" href="<?= e(url('/public/assets/img/favicon.svg')) ?>">
@@ -21,7 +21,7 @@ if ($kind === 'suspended' || $kind === 'error') {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="<?= e(url('/public/assets/css/hub.css')) ?>">
+    <link rel="stylesheet" href="<?= e(\App\Core\Config::asset('/public/assets/css/hub.css')) ?>">
 </head>
 <body>
 <main class="hub-shell centered">

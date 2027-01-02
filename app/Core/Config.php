@@ -125,6 +125,24 @@ final class Config
     }
 
     /**
+     * Bangun URL aset statis dengan cache-busting otomatis (?v=filemtime)
+     * agar browser HP selalu memuat CSS/JS terbaru setelah deploy.
+     */
+    public static function asset(string $path): string
+    {
+        $cleanPath = '/' . ltrim($path, '/');
+        $url = self::url($cleanPath);
+        $disk = APP_ROOT . str_replace('/', DIRECTORY_SEPARATOR, $cleanPath);
+        if (is_file($disk)) {
+            $mtime = @filemtime($disk);
+            if ($mtime !== false) {
+                return $url . '?v=' . $mtime;
+            }
+        }
+        return $url;
+    }
+
+    /**
      * Bangun URL absolut lengkap (untuk NFC, QR Code, CSV).
      */
     public static function fullUrl(string $path = '/'): string
