@@ -147,7 +147,8 @@ $isProFeedback = Package::allowsManage((string) ($card['plan'] ?? 'basic'));
             </div>
         </section>
 
-        <!-- 2. Interactive 5-Star Rating Card (Patuh Google: tanpa review gating) -->
+        <!-- 2. Ulasan Google: Pro = 5 Bintang Interaktif + Masukan; Medium = Tombol Langsung Google Review -->
+        <?php if ($isProFeedback): ?>
         <section class="mod-card review-card" id="reviewCard">
             <div class="review-head">
                 <span class="review-pill">Ulasan Google</span>
@@ -157,7 +158,7 @@ $isProFeedback = Package::allowsManage((string) ($card['plan'] ?? 'basic'));
             <h2 class="review-title">Bagaimana pengalaman Anda?</h2>
             <p class="review-desc">Pilih jumlah bintang sesuai pengalaman Anda hari ini.</p>
 
-            <!-- Tombol 1–5 bintang interaktif -->
+            <!-- Tombol 1–5 bintang interaktif (khusus Pro) -->
             <div class="star-picker" role="group" aria-label="Pilih rating bintang 1 sampai 5">
                 <?php for ($s = 1; $s <= 5; $s++): ?>
                     <button
@@ -183,68 +184,57 @@ $isProFeedback = Package::allowsManage((string) ($card['plan'] ?? 'basic'));
                 <button type="button" class="rating-cancel-btn" id="cancelRedirectBtn">Batal, ganti bintang</button>
             </div>
 
-            <!-- Panel hasil bintang 1–3 (Paket 3/Pro: form DB + /manage; Paket 2: WA/Email saja; semua tetap ada Google Review!) -->
+            <!-- Panel hasil bintang 1–3 (khusus Pro: form DB + foto + WA/Email + tetap ada Google Review) -->
             <div class="rating-panel rating-panel-low" id="panelLow" hidden>
                 <div class="feedback-head">
                     <strong class="feedback-title">Maaf belum sesuai harapan Anda.</strong>
                     <p class="feedback-sub">Sampaikan masukan langsung ke pemilik agar segera kami perbaiki — atau tetap tulis ulasan di Google.</p>
                 </div>
 
-                <?php if ($isProFeedback): ?>
-                    <form id="feedbackForm" action="<?= e(url('/r/' . $code . '/feedback')) ?>" method="post" enctype="multipart/form-data" novalidate>
-                        <!-- Honeypot anti-bot -->
-                        <input type="text" name="website_hp" id="feedbackHp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;height:0;width:0;" aria-hidden="true">
+                <form id="feedbackForm" action="<?= e(url('/r/' . $code . '/feedback')) ?>" method="post" enctype="multipart/form-data" novalidate>
+                    <!-- Honeypot anti-bot -->
+                    <input type="text" name="website_hp" id="feedbackHp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;height:0;width:0;" aria-hidden="true">
 
-                        <div class="feedback-row">
-                            <label class="sr-only" for="feedbackName">Nama Anda (opsional)</label>
-                            <input type="text" id="feedbackName" class="feedback-input" maxlength="80" placeholder="Nama Anda (opsional)">
-                            <label class="sr-only" for="feedbackContact">No. WA atau Email Anda (opsional)</label>
-                            <input type="text" id="feedbackContact" class="feedback-input" maxlength="120" placeholder="No. WA / Email (opsional)">
-                        </div>
-
-                        <label class="sr-only" for="feedbackText">Kritik atau saran Anda</label>
-                        <textarea
-                            id="feedbackText"
-                            class="feedback-textarea"
-                            rows="3"
-                            maxlength="1000"
-                            placeholder="Ceritakan apa yang perlu kami perbaiki..."
-                            required
-                        ></textarea>
-
-                        <div class="upload-box" id="uploadBox">
-                            <label class="upload-trigger" for="feedbackFile">
-                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
-                                <span id="uploadLabel">Tambah foto bukti (opsional · JPG/PNG/WebP maks. 2 MB)</span>
-                            </label>
-                            <input type="file" id="feedbackFile" name="attachment" accept="image/jpeg,image/png,image/webp" hidden>
-                            <div class="upload-preview" id="uploadPreview" hidden>
-                                <img id="uploadPreviewImg" src="" alt="Preview foto">
-                                <button type="button" class="upload-remove-btn" id="uploadRemoveBtn" aria-label="Hapus foto">&times;</button>
-                            </div>
-                        </div>
-
-                        <div class="feedback-alert" id="feedbackAlert" hidden></div>
-
-                        <button type="submit" class="feedback-btn feedback-btn-wa" id="feedbackSubmitBtn">
-                            <span>Kirim Masukan ke Pemilik</span>
-                        </button>
-                    </form>
-
-                    <div class="feedback-success" id="feedbackSuccess" hidden>
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="8.5 12.5 11 15 15.5 9.5"/></svg>
-                        <div id="feedbackSuccessMsg">Terima kasih! Masukan Anda sudah diterima pemilik.</div>
+                    <div class="feedback-row">
+                        <label class="sr-only" for="feedbackName">Nama Anda (opsional)</label>
+                        <input type="text" id="feedbackName" class="feedback-input" maxlength="80" placeholder="Nama Anda (opsional)">
+                        <label class="sr-only" for="feedbackContact">No. WA atau Email Anda (opsional)</label>
+                        <input type="text" id="feedbackContact" class="feedback-input" maxlength="120" placeholder="No. WA / Email (opsional)">
                     </div>
-                <?php elseif ($ownerWaNum !== '' || $ownerEmail !== ''): ?>
+
                     <label class="sr-only" for="feedbackText">Kritik atau saran Anda</label>
                     <textarea
                         id="feedbackText"
                         class="feedback-textarea"
                         rows="3"
-                        maxlength="500"
-                        placeholder="Tulis kritik atau saran Anda (opsional)..."
+                        maxlength="1000"
+                        placeholder="Ceritakan apa yang perlu kami perbaiki..."
+                        required
                     ></textarea>
-                <?php endif; ?>
+
+                    <div class="upload-box" id="uploadBox">
+                        <label class="upload-trigger" for="feedbackFile">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                            <span id="uploadLabel">Tambah foto bukti (opsional · JPG/PNG/WebP maks. 2 MB)</span>
+                        </label>
+                        <input type="file" id="feedbackFile" name="attachment" accept="image/jpeg,image/png,image/webp" hidden>
+                        <div class="upload-preview" id="uploadPreview" hidden>
+                            <img id="uploadPreviewImg" src="" alt="Preview foto">
+                            <button type="button" class="upload-remove-btn" id="uploadRemoveBtn" aria-label="Hapus foto">&times;</button>
+                        </div>
+                    </div>
+
+                    <div class="feedback-alert" id="feedbackAlert" hidden></div>
+
+                    <button type="submit" class="feedback-btn feedback-btn-wa" id="feedbackSubmitBtn">
+                        <span>Kirim Masukan ke Pemilik</span>
+                    </button>
+                </form>
+
+                <div class="feedback-success" id="feedbackSuccess" hidden>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="8.5 12.5 11 15 15.5 9.5"/></svg>
+                    <div id="feedbackSuccessMsg">Terima kasih! Masukan Anda sudah diterima pemilik.</div>
+                </div>
 
                 <?php if ($ownerWaNum !== '' || $ownerEmail !== ''): ?>
                     <div class="feedback-quick-row">
@@ -279,6 +269,26 @@ $isProFeedback = Package::allowsManage((string) ($card['plan'] ?? 'basic'));
                 </a>
             </div>
         </section>
+        <?php else: ?>
+        <!-- Paket 2 · Medium: langsung tombol Ulasan Google tanpa sistem saran & kritik -->
+        <section class="mod-card review-card" id="reviewCard">
+            <div class="review-head">
+                <span class="review-pill">Ulasan Google</span>
+                <div class="review-stars" aria-hidden="true">
+                    <?= $starSvg . $starSvg . $starSvg . $starSvg . $starSvg ?>
+                </div>
+            </div>
+
+            <h2 class="review-title">Bagaimana pengalaman Anda?</h2>
+            <p class="review-desc">Ceritakan pengalaman Anda. Ulasan jujur Anda membantu kami menjadi lebih baik.</p>
+
+            <a class="review-cta" href="<?= e($reviewUrl) ?>" rel="noopener noreferrer">
+                <span class="g-badge"><?= $googleGSvg ?></span>
+                <span class="review-cta-label">Tulis Ulasan di Google</span>
+                <svg class="review-cta-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/></svg>
+            </a>
+        </section>
+        <?php endif; ?>
 
         <!-- 3. WiFi Tamu (Dinamis: hanya tampil jika Nama WiFi diisi) -->
         <?php if ($wifiSsid !== ''):
@@ -356,9 +366,11 @@ $isProFeedback = Package::allowsManage((string) ($card['plan'] ?? 'basic'));
     </div>
 </main>
 
+<?php if ($isProFeedback || $wifiSsid !== ''): ?>
 <script>
 (function () {
-  // Interactive 5-Star Rating (patuh kebijakan Google: tanpa review gating)
+<?php if ($isProFeedback): ?>
+  // Interactive 5-Star Rating (khusus Pro — patuh kebijakan Google: tanpa review gating)
   var reviewUrl = <?= json_encode($reviewUrl, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
   var businessName = <?= json_encode($businessName, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
   var ownerWa = <?= json_encode($ownerWaNum, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
@@ -598,6 +610,7 @@ $isProFeedback = Package::allowsManage((string) ($card['plan'] ?? 'basic'));
       }
     });
   }
+<?php endif; ?>
 
   // Modal QR Wi-Fi Auto-Connect & Salin Password (bila card punya Wi-Fi)
   var modal = document.getElementById('wifiQrModal');
@@ -654,5 +667,6 @@ $isProFeedback = Package::allowsManage((string) ($card['plan'] ?? 'basic'));
   }
 })();
 </script>
+<?php endif; ?>
 </body>
 </html>
