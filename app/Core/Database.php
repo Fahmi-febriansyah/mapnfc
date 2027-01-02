@@ -13,7 +13,7 @@ use RuntimeException;
 final class Database
 {
     /** Naikkan nilai ini jika ada perubahan struktur di schema.sql */
-    private const SCHEMA_VERSION = '2026-12-v4';
+    private const SCHEMA_VERSION = '2026-12-v5';
 
     private static ?PDO $pdo = null;
     private static bool $migrated = false;
@@ -115,7 +115,7 @@ final class Database
         $required = [
             'admin_users', 'batches', 'resellers', 'cards', 'card_links', 'card_taps',
             'otp_codes', 'rate_limits', 'places_cache', 'api_usage_daily',
-            'support_tickets', 'support_messages',
+            'support_tickets', 'support_messages', 'card_feedbacks',
         ];
         $existing = [];
         try {
@@ -237,6 +237,29 @@ final class Database
         } catch (PDOException $e) {
             $allOk = false;
             Logger::warning('Migrasi tabel support_tickets gagal', ['msg' => $e->getMessage()]);
+        }
+
+        // Pastikan tabel card_feedbacks tersedia pada DB lama (v5)
+        try {
+            $pdo->exec(
+                "CREATE TABLE IF NOT EXISTS `card_feedbacks` (
+                    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                    `card_id` BIGINT UNSIGNED NOT NULL,
+                    `rating` TINYINT UNSIGNED NOT NULL,
+                    `customer_name` VARCHAR(80) NULL,
+                    `customer_contact` VARCHAR(120) NULL,
+                    `message` TEXT NOT NULL,
+                    `is_read` TINYINT(1) NOT NULL DEFAULT 0,
+                    `ip_hash` CHAR(64) NOT NULL,
+                    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (`id`),
+                    KEY `idx_feedbacks_card_read` (`card_id`, `is_read`, `created_at`),
+                    CONSTRAINT `fk_feedbacks_card` FOREIGN KEY (`card_id`) REFERENCES `cards` (`id`) ON DELETE CASCADE
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+            );
+        } catch (PDOException $e) {
+            $allOk = false;
+            Logger::warning('Migrasi tabel card_feedbacks gagal', ['msg' => $e->getMessage()]);
         }
 
         // Seed admin awal jika tabel masih kosong

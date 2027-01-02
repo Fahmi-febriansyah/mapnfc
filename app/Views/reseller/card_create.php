@@ -74,6 +74,10 @@ $placesActive = !empty($placesStats['configured']);
                 <input class="form-control" type="text" id="wifi_password" name="wifi_password" maxlength="120">
             </div>
             <div class="form-group">
+                <label class="form-label" for="owner_wa">WhatsApp Pemilik (Opsional)</label>
+                <input class="form-control mono" type="tel" id="owner_wa" name="owner_wa" placeholder="081234567890" maxlength="24">
+            </div>
+            <div class="form-group">
                 <label class="form-label" for="owner_email">Email Pemilik (Opsional)</label>
                 <input class="form-control" type="email" id="owner_email" name="owner_email" maxlength="150">
             </div>

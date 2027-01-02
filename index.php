@@ -51,6 +51,11 @@ try {
     }
 
     // ---- Redirect Engine (/r/{code}) & Mini Hub Links (stateless, hot-path, zero session) ----
+    if (preg_match('#^/r/([A-Za-z0-9]+)/feedback$#', $route, $m) && $method === 'POST') {
+        (new RedirectController())->submitFeedback($m[1]);
+        exit;
+    }
+
     if (preg_match('#^/r/([A-Za-z0-9]+)/link/(\d+)$#', $route, $m)) {
         (new RedirectController())->openHubLink($m[1], (int) $m[2]);
         exit;
@@ -386,6 +391,14 @@ try {
         }
         if ($route === '/manage/links/delete' && $method === 'POST') {
             $ctrl->deleteLink();
+            exit;
+        }
+        if ($route === '/manage/feedback/read' && $method === 'POST') {
+            $ctrl->markFeedbackRead();
+            exit;
+        }
+        if ($route === '/manage/feedback/delete' && $method === 'POST') {
+            $ctrl->deleteFeedback();
             exit;
         }
         if ($route === '/manage/password' && $method === 'POST') {

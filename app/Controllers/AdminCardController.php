@@ -440,6 +440,17 @@ final class AdminCardController
         $linksStmt->execute([':cid' => $id]);
         $links = $linksStmt->fetchAll(PDO::FETCH_ASSOC);
 
+        // Masukan pelanggan (rating 1–3)
+        $fbStmt = $pdo->prepare(
+            'SELECT `id`, `rating`, `customer_name`, `customer_contact`, `message`, `is_read`, `created_at`
+             FROM `card_feedbacks`
+             WHERE `card_id` = :cid
+             ORDER BY `created_at` DESC, `id` DESC
+             LIMIT 20'
+        );
+        $fbStmt->execute([':cid' => $id]);
+        $feedbacks = $fbStmt->fetchAll(PDO::FETCH_ASSOC);
+
         // Info akses portal pemilik sekali tampil (jika baru dibuat/reset admin)
         $ownerAccessInfo = null;
         if (isset($_SESSION['owner_access_once']) && (int) ($_SESSION['owner_access_once']['card_id'] ?? 0) === $id) {
@@ -463,6 +474,7 @@ final class AdminCardController
             'tapStats' => $tapStats,
             'dailySeries' => $dailySeries,
             'links' => $links,
+            'feedbacks' => $feedbacks,
             'qrSvg' => $qrSvg,
             'ownerAccessInfo' => $ownerAccessInfo,
             'resetPinInfo' => $resetPinInfo,

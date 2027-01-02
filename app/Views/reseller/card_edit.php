@@ -69,7 +69,11 @@
                 <label class="form-label">Password Wi-Fi (Opsional)</label>
                 <input class="form-control" type="text" name="wifi_password" value="<?= e((string) ($card['wifi_password'] ?? '')) ?>" maxlength="120">
             </div>
-            <div class="form-group full">
+            <div class="form-group">
+                <label class="form-label">WhatsApp Pemilik (Opsional)</label>
+                <input class="form-control mono" type="tel" name="owner_wa" value="<?= e((string) ($card['owner_wa'] ?? '')) ?>" placeholder="081234567890" maxlength="24">
+            </div>
+            <div class="form-group">
                 <label class="form-label">Email Pemilik (Opsional)</label>
                 <input class="form-control" type="email" name="owner_email" value="<?= e((string) ($card['owner_email'] ?? '')) ?>" maxlength="150">
             </div>

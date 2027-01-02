@@ -199,3 +199,18 @@ CREATE TABLE IF NOT EXISTS `support_messages` (
     KEY `idx_messages_ticket` (`ticket_id`, `id`),
     CONSTRAINT `fk_messages_ticket` FOREIGN KEY (`ticket_id`) REFERENCES `support_tickets` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `card_feedbacks` (
+    `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    `card_id` BIGINT UNSIGNED NOT NULL,
+    `rating` TINYINT UNSIGNED NOT NULL,
+    `customer_name` VARCHAR(80) NULL,
+    `customer_contact` VARCHAR(120) NULL,
+    `message` TEXT NOT NULL,
+    `is_read` TINYINT(1) NOT NULL DEFAULT 0,
+    `ip_hash` CHAR(64) NOT NULL,
+    `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (`id`),
+    KEY `idx_feedbacks_card_read` (`card_id`, `is_read`, `created_at`),
+    CONSTRAINT `fk_feedbacks_card` FOREIGN KEY (`card_id`) REFERENCES `cards` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

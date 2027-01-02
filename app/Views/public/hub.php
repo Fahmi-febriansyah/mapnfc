@@ -70,6 +70,9 @@ $rawOwnerEmail = trim((string) ($card['owner_email'] ?? ''));
 if ($rawOwnerEmail !== '' && filter_var($rawOwnerEmail, FILTER_VALIDATE_EMAIL)) {
     $ownerEmail = $rawOwnerEmail;
 }
+
+// Form masukan tersimpan ke DB & dashboard /manage khusus Paket 3 (Pro / Full Service)
+$isProFeedback = !empty($card['owner_password_hash']);
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -179,14 +182,47 @@ if ($rawOwnerEmail !== '' && filter_var($rawOwnerEmail, FILTER_VALIDATE_EMAIL)) 
                 <button type="button" class="rating-cancel-btn" id="cancelRedirectBtn">Batal, ganti bintang</button>
             </div>
 
-            <!-- Panel hasil bintang 1–3 (kritik/saran + tetap tampil akses Google Review!) -->
+            <!-- Panel hasil bintang 1–3 (Paket 3/Pro: form DB + /manage; Paket 2: WA/Email saja; semua tetap ada Google Review!) -->
             <div class="rating-panel rating-panel-low" id="panelLow" hidden>
                 <div class="feedback-head">
                     <strong class="feedback-title">Maaf belum sesuai harapan Anda.</strong>
                     <p class="feedback-sub">Sampaikan masukan langsung ke pemilik agar segera kami perbaiki — atau tetap tulis ulasan di Google.</p>
                 </div>
 
-                <?php if ($ownerWaNum !== '' || $ownerEmail !== ''): ?>
+                <?php if ($isProFeedback): ?>
+                    <form id="feedbackForm" action="<?= e(url('/r/' . $code . '/feedback')) ?>" method="post" novalidate>
+                        <!-- Honeypot anti-bot -->
+                        <input type="text" name="website_hp" id="feedbackHp" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;height:0;width:0;" aria-hidden="true">
+
+                        <div class="feedback-row">
+                            <label class="sr-only" for="feedbackName">Nama Anda (opsional)</label>
+                            <input type="text" id="feedbackName" class="feedback-input" maxlength="80" placeholder="Nama Anda (opsional)">
+                            <label class="sr-only" for="feedbackContact">No. WA atau Email Anda (opsional)</label>
+                            <input type="text" id="feedbackContact" class="feedback-input" maxlength="120" placeholder="No. WA / Email (opsional)">
+                        </div>
+
+                        <label class="sr-only" for="feedbackText">Kritik atau saran Anda</label>
+                        <textarea
+                            id="feedbackText"
+                            class="feedback-textarea"
+                            rows="3"
+                            maxlength="1000"
+                            placeholder="Ceritakan apa yang perlu kami perbaiki..."
+                            required
+                        ></textarea>
+
+                        <div class="feedback-alert" id="feedbackAlert" hidden></div>
+
+                        <button type="submit" class="feedback-btn feedback-btn-wa" id="feedbackSubmitBtn">
+                            <span>Kirim Masukan ke Pemilik</span>
+                        </button>
+                    </form>
+
+                    <div class="feedback-success" id="feedbackSuccess" hidden>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><polyline points="8.5 12.5 11 15 15.5 9.5"/></svg>
+                        <div id="feedbackSuccessMsg">Terima kasih! Masukan Anda sudah diterima pemilik.</div>
+                    </div>
+                <?php elseif ($ownerWaNum !== '' || $ownerEmail !== ''): ?>
                     <label class="sr-only" for="feedbackText">Kritik atau saran Anda</label>
                     <textarea
                         id="feedbackText"
@@ -195,19 +231,20 @@ if ($rawOwnerEmail !== '' && filter_var($rawOwnerEmail, FILTER_VALIDATE_EMAIL)) 
                         maxlength="500"
                         placeholder="Tulis kritik atau saran Anda (opsional)..."
                     ></textarea>
+                <?php endif; ?>
 
-                    <div class="feedback-actions">
+                <?php if ($ownerWaNum !== '' || $ownerEmail !== ''): ?>
+                    <div class="feedback-quick-row">
                         <?php if ($ownerWaNum !== ''): ?>
-                            <a class="feedback-btn feedback-btn-wa" id="feedbackWaBtn" href="https://wa.me/<?= e($ownerWaNum) ?>" target="_blank" rel="noopener noreferrer">
+                            <a class="feedback-quick-link" id="feedbackWaBtn" href="https://wa.me/<?= e($ownerWaNum) ?>" target="_blank" rel="noopener noreferrer">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-                                <span>Kirim Masukan via WhatsApp</span>
+                                <span>Chat WA Owner</span>
                             </a>
                         <?php endif; ?>
-
                         <?php if ($ownerEmail !== ''): ?>
-                            <a class="feedback-btn <?= $ownerWaNum !== '' ? 'feedback-btn-secondary' : 'feedback-btn-wa' ?>" id="feedbackEmailBtn" href="mailto:<?= e($ownerEmail) ?>">
+                            <a class="feedback-quick-link" id="feedbackEmailBtn" href="mailto:<?= e($ownerEmail) ?>">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><polyline points="22,6 12,13 2,6"/></svg>
-                                <span>Kirim Masukan via Email</span>
+                                <span>Email Owner</span>
                             </a>
                         <?php endif; ?>
                     </div>
@@ -321,9 +358,18 @@ if ($rawOwnerEmail !== '' && filter_var($rawOwnerEmail, FILTER_VALIDATE_EMAIL)) 
   var highMsg = document.getElementById('highMsg');
   var cancelBtn = document.getElementById('cancelRedirectBtn');
   var directFoot = document.getElementById('directReviewFoot');
+  var feedbackForm = document.getElementById('feedbackForm');
+  var feedbackName = document.getElementById('feedbackName');
+  var feedbackContact = document.getElementById('feedbackContact');
   var feedbackText = document.getElementById('feedbackText');
+  var feedbackHp = document.getElementById('feedbackHp');
+  var feedbackSubmitBtn = document.getElementById('feedbackSubmitBtn');
+  var feedbackAlert = document.getElementById('feedbackAlert');
+  var feedbackSuccess = document.getElementById('feedbackSuccess');
+  var feedbackSuccessMsg = document.getElementById('feedbackSuccessMsg');
   var feedbackWaBtn = document.getElementById('feedbackWaBtn');
   var feedbackEmailBtn = document.getElementById('feedbackEmailBtn');
+  var feedbackEndpoint = <?= json_encode(url('/r/' . $code . '/feedback'), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
 
   var labels = {
     1: 'Sangat kurang',
@@ -353,16 +399,24 @@ if ($rawOwnerEmail !== '' && filter_var($rawOwnerEmail, FILTER_VALIDATE_EMAIL)) 
 
   function buildFeedbackMessage() {
     var msg = (feedbackText && feedbackText.value ? feedbackText.value.trim() : '');
+    var name = (feedbackName && feedbackName.value ? feedbackName.value.trim() : '');
     var lines = [
       'Halo ' + businessName + ',',
       'Saya ingin menyampaikan masukan (rating ' + selectedRating + '/5 bintang).'
     ];
+    if (name) lines.push('Nama: ' + name);
     if (msg) {
       lines.push('');
       lines.push('Masukan:');
       lines.push(msg);
     }
     return lines.join('\n');
+  }
+
+  function showFeedbackAlert(msg) {
+    if (!feedbackAlert) return;
+    feedbackAlert.textContent = msg;
+    feedbackAlert.hidden = false;
   }
 
   function syncFeedbackLinks() {
@@ -377,8 +431,66 @@ if ($rawOwnerEmail !== '' && filter_var($rawOwnerEmail, FILTER_VALIDATE_EMAIL)) 
     }
   }
 
-  if (feedbackText) {
-    feedbackText.addEventListener('input', syncFeedbackLinks);
+  if (feedbackText) feedbackText.addEventListener('input', syncFeedbackLinks);
+  if (feedbackName) feedbackName.addEventListener('input', syncFeedbackLinks);
+
+  if (feedbackForm) {
+    feedbackForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (feedbackAlert) feedbackAlert.hidden = true;
+      if (selectedRating < 1 || selectedRating > 3) {
+        showFeedbackAlert('Pilih bintang 1 sampai 3 terlebih dahulu.');
+        return;
+      }
+      var msgVal = feedbackText ? feedbackText.value.trim() : '';
+      if (msgVal.length < 5) {
+        showFeedbackAlert('Tuliskan masukan minimal 5 karakter ya.');
+        if (feedbackText) feedbackText.focus();
+        return;
+      }
+
+      var origText = feedbackSubmitBtn ? feedbackSubmitBtn.innerHTML : '';
+      if (feedbackSubmitBtn) {
+        feedbackSubmitBtn.disabled = true;
+        feedbackSubmitBtn.textContent = 'Mengirim...';
+      }
+
+      fetch(feedbackEndpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify({
+          rating: selectedRating,
+          customer_name: feedbackName ? feedbackName.value.trim() : '',
+          customer_contact: feedbackContact ? feedbackContact.value.trim() : '',
+          message: msgVal,
+          website_hp: feedbackHp ? feedbackHp.value : ''
+        })
+      })
+      .then(function (res) { return res.json().then(function (data) { return { ok: res.ok, data: data }; }); })
+      .then(function (r) {
+        if (r.ok && r.data && r.data.ok) {
+          feedbackForm.hidden = true;
+          if (feedbackSuccess) feedbackSuccess.hidden = false;
+          if (feedbackSuccessMsg && r.data.message) feedbackSuccessMsg.textContent = r.data.message;
+        } else {
+          showFeedbackAlert((r.data && r.data.message) ? r.data.message : 'Masukan belum terkirim. Silakan coba lagi.');
+          if (feedbackSubmitBtn) {
+            feedbackSubmitBtn.disabled = false;
+            feedbackSubmitBtn.innerHTML = origText;
+          }
+        }
+      })
+      .catch(function () {
+        showFeedbackAlert('Koneksi bermasalah. Coba kirim ulang atau pakai tombol WA/Email di bawah.');
+        if (feedbackSubmitBtn) {
+          feedbackSubmitBtn.disabled = false;
+          feedbackSubmitBtn.innerHTML = origText;
+        }
+      });
+    });
   }
 
   starBtns.forEach(function (btn) {

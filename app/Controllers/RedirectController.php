@@ -159,6 +159,115 @@ final class RedirectController
         exit;
     }
 
+    /**
+     * Simpan masukan pelanggan (rating 1–3) ke tabel card_feedbacks.
+     * Stateless (tanpa sesi) dengan proteksi Same-Origin, honeypot, dan rate-limit per IP harian.
+     */
+    public function submitFeedback(string $rawCode): void
+    {
+        $wantsJson = strpos(strtolower((string) ($_SERVER['HTTP_ACCEPT'] ?? '')), 'application/json') !== false
+            || strpos(strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json') !== false;
+
+        $respond = static function (bool $ok, string $message, int $http = 200) use ($wantsJson, $rawCode): void {
+            if ($wantsJson) {
+                Response::json(['ok' => $ok, 'message' => $message], $http);
+            }
+            $code = strtoupper(trim($rawCode));
+            $safeCode = preg_match('/^[A-Z0-9]{4,12}$/', $code) ? $code : '';
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            Response::view('public/status', [
+                'title' => $ok ? 'Masukan Diterima' : 'Gagal Mengirim',
+                'heading' => $ok ? 'Terima Kasih atas Masukan Anda' : 'Masukan Belum Terkirim',
+                'message' => $message,
+                'kind' => $ok ? 'unclaimed' : 'error',
+                'code' => $safeCode,
+            ], null);
+            exit;
+        };
+
+        // Same-Origin guard (jika browser mengirim Origin / Referer)
+        $expectedHost = strtolower((string) parse_url(Config::appUrl(), PHP_URL_HOST));
+        $originHeader = trim((string) ($_SERVER['HTTP_ORIGIN'] ?? ''));
+        if ($originHeader !== '') {
+            $originHost = strtolower((string) parse_url($originHeader, PHP_URL_HOST));
+            if ($originHost === '' || ($expectedHost !== '' && $originHost !== $expectedHost)) {
+                $respond(false, 'Permintaan ditolak (origin tidak cocok).', 403);
+            }
+        }
+
+        // Ambil input dari JSON body atau form POST biasa
+        $input = $_POST;
+        if (strpos(strtolower((string) ($_SERVER['CONTENT_TYPE'] ?? '')), 'application/json') !== false) {
+            $rawBody = file_get_contents('php://input');
+            $decoded = is_string($rawBody) ? json_decode($rawBody, true) : null;
+            if (is_array($decoded)) {
+                $input = $decoded;
+            }
+        }
+
+        // Honeypot anti-bot: jika terisi, pura-pura sukses tanpa menyimpan
+        if (trim((string) ($input['website_hp'] ?? '')) !== '') {
+            $respond(true, 'Terima kasih atas masukan Anda.');
+        }
+
+        $code = strtoupper(trim($rawCode));
+        if ($code === '' || !preg_match('/^[A-Z0-9]{4,12}$/', $code)) {
+            $respond(false, 'Kode kartu tidak valid.', 404);
+        }
+
+        $pdo = Database::pdo();
+        $stmt = $pdo->prepare("SELECT `id`, `business_name`, `status`, `mode`, `owner_password_hash` FROM `cards` WHERE `code` = :code LIMIT 1");
+        $stmt->execute([':code' => $code]);
+        $card = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$card || (string) $card['status'] !== 'active') {
+            $respond(false, 'Kartu tidak aktif atau tidak ditemukan.', 404);
+        }
+        // Form masukan DB & dashboard /manage khusus Paket 3 (Full Service / Pro)
+        if (empty($card['owner_password_hash'])) {
+            $respond(false, 'Fitur form masukan hanya tersedia untuk paket Full Service (Pro).', 403);
+        }
+
+        $cardId = (int) $card['id'];
+        $ipHash = Security::dailyIpHash();
+        $rlKey = 'feedback:' . $cardId . ':' . substr($ipHash, 0, 24);
+        $rlCheck = Security::rateLimitCheck($rlKey, 5, 900);
+        if (!$rlCheck['allowed']) {
+            $respond(false, 'Terlalu banyak masukan dikirim dari perangkat ini. Coba lagi nanti.', 429);
+        }
+
+        $rating = (int) ($input['rating'] ?? 0);
+        $message = trim((string) ($input['message'] ?? ''));
+        $customerName = trim((string) ($input['customer_name'] ?? ''));
+        $customerContact = trim((string) ($input['customer_contact'] ?? ''));
+
+        if ($rating < 1 || $rating > 3) {
+            $respond(false, 'Pilih rating 1 sampai 3 bintang untuk mengirim masukan.', 422);
+        }
+        $msgLen = mb_strlen($message, 'UTF-8');
+        if ($msgLen < 5) {
+            $respond(false, 'Tuliskan masukan minimal 5 karakter ya.', 422);
+        }
+        if ($msgLen > 1000) {
+            $message = mb_substr($message, 0, 1000, 'UTF-8');
+        }
+
+        $pdo->prepare(
+            'INSERT INTO `card_feedbacks` (`card_id`, `rating`, `customer_name`, `customer_contact`, `message`, `is_read`, `ip_hash`, `created_at`)
+             VALUES (:cid, :rating, :cname, :ccontact, :msg, 0, :iph, NOW())'
+        )->execute([
+            ':cid' => $cardId,
+            ':rating' => $rating,
+            ':cname' => $customerName !== '' ? mb_substr($customerName, 0, 80, 'UTF-8') : null,
+            ':ccontact' => $customerContact !== '' ? mb_substr($customerContact, 0, 120, 'UTF-8') : null,
+            ':msg' => $message,
+            ':iph' => $ipHash,
+        ]);
+
+        Security::rateLimitHit($rlKey, 5, 900, 900);
+        $respond(true, 'Terima kasih! Masukan Anda sudah diterima oleh pemilik ' . ((string) ($card['business_name'] ?: 'toko')) . '.');
+    }
+
     public static function isBot(string $userAgent): bool
     {
         if (trim($userAgent) === '') {

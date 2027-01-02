@@ -65,6 +65,11 @@
                     <span class="form-help">Terisi otomatis saat memilih toko dari Google, atau tempel manual (hanya HTTPS domain resmi Google).</span>
                 </div>
                 <div class="form-group">
+                    <label class="form-label" for="owner_wa">WhatsApp Pemilik (Opsional)</label>
+                    <input class="form-control mono" type="tel" id="owner_wa" name="owner_wa" placeholder="081234567890" maxlength="24">
+                    <span class="form-help">Untuk tombol terima kritik/saran di Mini Hub.</span>
+                </div>
+                <div class="form-group">
                     <label class="form-label" for="owner_email">Email Pemilik (Opsional)</label>
                     <input class="form-control" type="email" id="owner_email" name="owner_email" placeholder="opsional@toko.com" maxlength="150">
                 </div>

@@ -138,10 +138,39 @@ foreach ($dailySeries as $d) {
                     </span>
                 </div>
                 <div class="kv-row"><span class="kv-key">Nama Pemilik</span><span class="kv-val"><?= e((string) ($card['owner_name'] ?: '-')) ?></span></div>
+                <div class="kv-row"><span class="kv-key">WhatsApp</span><span class="kv-val mono"><?= e((string) ($card['owner_wa'] ?: '-')) ?></span></div>
                 <div class="kv-row"><span class="kv-key">Email</span><span class="kv-val"><?= e((string) ($card['owner_email'] ?: '-')) ?></span></div>
                 <div class="kv-row"><span class="kv-key">WiFi Toko</span><span class="kv-val"><?= !empty($card['wifi_ssid']) ? e((string) $card['wifi_ssid']) : '-' ?></span></div>
             </div>
         </div>
+
+        <?php if (!empty($feedbacks)): ?>
+            <div class="card">
+                <div class="card-header">
+                    <div>
+                        <h2 class="card-title">Masukan Pelanggan (<?= count($feedbacks) ?> terbaru)</h2>
+                        <p class="card-desc">Kritik &amp; saran dari rating bintang 1–3 pada halaman Mini Hub.</p>
+                    </div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px;">
+                    <?php foreach ($feedbacks as $fb): ?>
+                        <div style="border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--surface-alt);">
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                                <span>
+                                    <span style="color:#f59e0b;letter-spacing:1px;"><?= str_repeat('★', (int) $fb['rating']) ?></span>
+                                    <strong style="margin-left:6px;"><?= e((string) ($fb['customer_name'] ?: 'Anonim')) ?></strong>
+                                    <?php if (!empty($fb['customer_contact'])): ?>
+                                        <span style="font-size:12px;color:var(--text-subtle);margin-left:6px;">(<?= e((string) $fb['customer_contact']) ?>)</span>
+                                    <?php endif; ?>
+                                </span>
+                                <span style="font-size:11.5px;color:var(--text-subtle);"><?= e(date('d/m/Y H:i', strtotime((string) $fb['created_at']))) ?></span>
+                            </div>
+                            <p style="margin:0;font-size:13.5px;line-height:1.45;white-space:pre-wrap;"><?= e((string) $fb['message']) ?></p>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+            </div>
+        <?php endif; ?>
 
         <div class="card">
             <div class="card-header">

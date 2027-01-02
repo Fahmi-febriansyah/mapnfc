@@ -179,12 +179,36 @@ final class OwnerController
         $linksStmt->execute([':cid' => $cardId]);
         $links = $linksStmt->fetchAll(PDO::FETCH_ASSOC);
 
+        // Masukan pelanggan (rating 1–3) yang dikirim lewat Mini Hub
+        $fbStmt = $pdo->prepare(
+            'SELECT `id`, `rating`, `customer_name`, `customer_contact`, `message`, `is_read`, `created_at`
+             FROM `card_feedbacks`
+             WHERE `card_id` = :cid
+             ORDER BY `is_read` ASC, `created_at` DESC, `id` DESC
+             LIMIT 50'
+        );
+        $fbStmt->execute([':cid' => $cardId]);
+        $feedbacks = $fbStmt->fetchAll(PDO::FETCH_ASSOC);
+
+        $fbCountStmt = $pdo->prepare(
+            'SELECT COUNT(*) AS total, SUM(CASE WHEN `is_read` = 0 THEN 1 ELSE 0 END) AS unread
+             FROM `card_feedbacks` WHERE `card_id` = :cid'
+        );
+        $fbCountStmt->execute([':cid' => $cardId]);
+        $fbCount = $fbCountStmt->fetch(PDO::FETCH_ASSOC) ?: [];
+        $feedbackStats = [
+            'total' => (int) ($fbCount['total'] ?? 0),
+            'unread' => (int) ($fbCount['unread'] ?? 0),
+        ];
+
         Response::view('owner/dashboard', [
             'title' => 'Kelola Kartu — ' . ($card['business_name'] ?: $card['code']),
             'card' => $card,
             'tapStats' => $tapStats,
             'dailySeries' => $dailySeries,
             'links' => $links,
+            'feedbacks' => $feedbacks,
+            'feedbackStats' => $feedbackStats,
             'nfcUrl' => Config::nfcUrl((string) $card['code']),
             'qrUrl' => Config::qrUrl((string) $card['code']),
             'allowlist' => Security::googleDomainAllowlist(),
@@ -210,7 +234,19 @@ final class OwnerController
         $bio = trim((string) ($_POST['hub_bio'] ?? ''));
         $wifiSsid = trim((string) ($_POST['wifi_ssid'] ?? ''));
         $wifiPassword = trim((string) ($_POST['wifi_password'] ?? ''));
+        $ownerWaRaw = trim((string) ($_POST['owner_wa'] ?? ''));
+        $ownerWa = $ownerWaRaw !== '' ? Security::normalizeWa($ownerWaRaw) : '';
+        $ownerEmail = strtolower(trim((string) ($_POST['owner_email'] ?? '')));
         $targetUrlInput = trim((string) ($_POST['target_url'] ?? ''));
+
+        if ($ownerWa !== '' && !preg_match('/^[0-9]{9,15}$/', $ownerWa)) {
+            Session::flash('error', 'Format nomor WhatsApp tidak valid. Contoh: 081234567890.');
+            Response::redirect('/manage');
+        }
+        if ($ownerEmail !== '' && !filter_var($ownerEmail, FILTER_VALIDATE_EMAIL)) {
+            Session::flash('error', 'Format email pemilik tidak valid.');
+            Response::redirect('/manage');
+        }
 
         $pdo = Database::pdo();
         $curStmt = $pdo->prepare('SELECT `target_url` FROM `cards` WHERE `id` = :id LIMIT 1');
@@ -234,6 +270,8 @@ final class OwnerController
                 `hub_bio` = :bio,
                 `wifi_ssid` = :wssid,
                 `wifi_password` = :wpass,
+                `owner_wa` = :owa,
+                `owner_email` = :oemail,
                 `target_url` = :turl
              WHERE `id` = :id'
         )->execute([
@@ -242,6 +280,8 @@ final class OwnerController
             ':bio' => $bio !== '' ? mb_substr($bio, 0, 300, 'UTF-8') : null,
             ':wssid' => $wifiSsid !== '' ? mb_substr($wifiSsid, 0, 100, 'UTF-8') : null,
             ':wpass' => $wifiPassword !== '' ? mb_substr($wifiPassword, 0, 120, 'UTF-8') : null,
+            ':owa' => $ownerWa !== '' ? $ownerWa : null,
+            ':oemail' => $ownerEmail !== '' ? substr($ownerEmail, 0, 150) : null,
             ':turl' => $targetUrl !== '' ? $targetUrl : null,
             ':id' => $cardId,
         ]);
@@ -310,6 +350,39 @@ final class OwnerController
             ->execute([':lid' => $linkId, ':cid' => $cardId]);
         Session::flash('success', 'Tautan dihapus.');
         Response::redirect('/manage');
+    }
+
+    public function markFeedbackRead(): void
+    {
+        if (!Security::verifyCsrf()) {
+            Response::redirect('/manage');
+        }
+        $cardId = $this->requireOwnerCardId();
+        $feedbackId = (int) ($_POST['feedback_id'] ?? 0);
+        $pdo = Database::pdo();
+        if ($feedbackId > 0) {
+            $pdo->prepare('UPDATE `card_feedbacks` SET `is_read` = 1 WHERE `id` = :fid AND `card_id` = :cid')
+                ->execute([':fid' => $feedbackId, ':cid' => $cardId]);
+            Session::flash('success', 'Masukan ditandai sudah dibaca.');
+        } else {
+            $pdo->prepare('UPDATE `card_feedbacks` SET `is_read` = 1 WHERE `card_id` = :cid AND `is_read` = 0')
+                ->execute([':cid' => $cardId]);
+            Session::flash('success', 'Semua masukan ditandai sudah dibaca.');
+        }
+        Response::redirect('/manage#feedbackBox');
+    }
+
+    public function deleteFeedback(): void
+    {
+        if (!Security::verifyCsrf()) {
+            Response::redirect('/manage');
+        }
+        $cardId = $this->requireOwnerCardId();
+        $feedbackId = (int) ($_POST['feedback_id'] ?? 0);
+        Database::pdo()->prepare('DELETE FROM `card_feedbacks` WHERE `id` = :fid AND `card_id` = :cid')
+            ->execute([':fid' => $feedbackId, ':cid' => $cardId]);
+        Session::flash('success', 'Masukan dihapus.');
+        Response::redirect('/manage#feedbackBox');
     }
 
     public function changePassword(): void

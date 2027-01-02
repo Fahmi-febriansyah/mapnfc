@@ -224,6 +224,8 @@ final class ResellerController
         $placeId = trim((string) ($_POST['place_id'] ?? ''));
         $manualUrl = trim((string) ($_POST['target_url'] ?? ''));
         $ownerName = trim((string) ($_POST['owner_name'] ?? ''));
+        $ownerWaRaw = trim((string) ($_POST['owner_wa'] ?? ''));
+        $ownerWa = $ownerWaRaw !== '' ? Security::normalizeWa($ownerWaRaw) : '';
         $ownerEmail = strtolower(trim((string) ($_POST['owner_email'] ?? '')));
         $ownerPassword = (string) ($_POST['owner_password'] ?? '');
         $wifiSsid = trim((string) ($_POST['wifi_ssid'] ?? ''));
@@ -242,6 +244,10 @@ final class ResellerController
 
         if ($businessName === '' || $targetUrl === null) {
             Session::flash('error', 'Nama toko dan link Google Review wajib diisi.');
+            Response::redirect('/reseller/cards/create');
+        }
+        if ($ownerWa !== '' && !preg_match('/^[0-9]{9,15}$/', $ownerWa)) {
+            Session::flash('error', 'Format nomor WhatsApp pemilik tidak valid.');
             Response::redirect('/reseller/cards/create');
         }
         if ($ownerEmail !== '' && !filter_var($ownerEmail, FILTER_VALIDATE_EMAIL)) {
@@ -275,12 +281,12 @@ final class ResellerController
                 "INSERT INTO `cards` (
                     `batch_id`, `code`, `card_type`, `pin_hash`, `status`, `mode`,
                     `business_name`, `business_address`, `place_id`, `target_url`,
-                    `wifi_ssid`, `wifi_password`, `owner_name`, `owner_email`,
+                    `wifi_ssid`, `wifi_password`, `owner_name`, `owner_wa`, `owner_email`,
                     `owner_password_hash`, `reseller_id`, `plan`, `activated_at`
                 ) VALUES (
                     :bid, :code, :ctype, :ph, 'active', :mode,
                     :bname, :baddr, :pid, :turl,
-                    :wssid, :wpass, :oname, :oemail,
+                    :wssid, :wpass, :oname, :owa, :oemail,
                     :oph, :rid, :plan, NOW()
                 )"
             );
@@ -297,6 +303,7 @@ final class ResellerController
                 ':wssid' => $wifiSsid !== '' ? mb_substr($wifiSsid, 0, 100, 'UTF-8') : null,
                 ':wpass' => $wifiPassword !== '' ? mb_substr($wifiPassword, 0, 120, 'UTF-8') : null,
                 ':oname' => $ownerName !== '' ? mb_substr($ownerName, 0, 120, 'UTF-8') : null,
+                ':owa' => $ownerWa !== '' ? $ownerWa : null,
                 ':oemail' => $ownerEmail !== '' ? substr($ownerEmail, 0, 150) : null,
                 ':oph' => $ownerPassHash,
                 ':rid' => $rid,
@@ -418,6 +425,8 @@ final class ResellerController
         $placeId = trim((string) ($_POST['place_id'] ?? ''));
         $manualUrl = trim((string) ($_POST['target_url'] ?? ''));
         $ownerName = trim((string) ($_POST['owner_name'] ?? ''));
+        $ownerWaRaw = trim((string) ($_POST['owner_wa'] ?? ''));
+        $ownerWa = $ownerWaRaw !== '' ? Security::normalizeWa($ownerWaRaw) : '';
         $ownerEmail = strtolower(trim((string) ($_POST['owner_email'] ?? '')));
         $hubBio = trim((string) ($_POST['hub_bio'] ?? ''));
         $wifiSsid = trim((string) ($_POST['wifi_ssid'] ?? ''));
@@ -438,6 +447,10 @@ final class ResellerController
             Session::flash('error', 'Nama toko dan link Google Review wajib valid.');
             Response::redirect('/reseller/cards/edit?id=' . $cid);
         }
+        if ($ownerWa !== '' && !preg_match('/^[0-9]{9,15}$/', $ownerWa)) {
+            Session::flash('error', 'Format nomor WhatsApp pemilik tidak valid.');
+            Response::redirect('/reseller/cards/edit?id=' . $cid);
+        }
         if ($ownerEmail !== '' && !filter_var($ownerEmail, FILTER_VALIDATE_EMAIL)) {
             Session::flash('error', 'Format email pemilik tidak valid.');
             Response::redirect('/reseller/cards/edit?id=' . $cid);
@@ -449,7 +462,7 @@ final class ResellerController
                 `business_name` = :bname, `business_address` = :baddr,
                 `place_id` = :pid, `target_url` = :turl,
                 `hub_bio` = :hbio, `wifi_ssid` = :wssid, `wifi_password` = :wpass,
-                `owner_name` = :oname, `owner_email` = :oemail
+                `owner_name` = :oname, `owner_wa` = :owa, `owner_email` = :oemail
              WHERE `id` = :id AND `reseller_id` = :rid'
         )->execute([
             ':ctype' => $cardType,
@@ -462,6 +475,7 @@ final class ResellerController
             ':wssid' => $wifiSsid !== '' ? mb_substr($wifiSsid, 0, 100, 'UTF-8') : null,
             ':wpass' => $wifiPassword !== '' ? mb_substr($wifiPassword, 0, 120, 'UTF-8') : null,
             ':oname' => $ownerName !== '' ? mb_substr($ownerName, 0, 120, 'UTF-8') : null,
+            ':owa' => $ownerWa !== '' ? $ownerWa : null,
             ':oemail' => $ownerEmail !== '' ? substr($ownerEmail, 0, 150) : null,
             ':id' => $cid,
             ':rid' => (int) $reseller['id'],

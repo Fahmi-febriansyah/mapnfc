@@ -71,6 +71,88 @@ foreach ($dailySeries as $d) {
     </div>
 </div>
 
+<div class="card" id="feedbackBox">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">
+                Masukan Pelanggan (Rating 1–3)
+                <?php if (($feedbackStats['unread'] ?? 0) > 0): ?>
+                    <span class="badge badge-suspended" style="margin-left:6px;"><?= (int) $feedbackStats['unread'] ?> baru</span>
+                <?php endif; ?>
+            </h2>
+            <p class="card-desc">Total: <strong><?= (int) ($feedbackStats['total'] ?? 0) ?></strong> masukan masuk langsung dari halaman Mini Hub.</p>
+        </div>
+        <?php if (($feedbackStats['unread'] ?? 0) > 0): ?>
+            <form method="post" action="<?= e(url('/manage/feedback/read')) ?>">
+                <?= csrf_field() ?>
+                <input type="hidden" name="feedback_id" value="0">
+                <button type="submit" class="btn btn-secondary btn-sm">Tandai Semua Dibaca</button>
+            </form>
+        <?php endif; ?>
+    </div>
+
+    <?php if (empty($feedbacks)): ?>
+        <p class="card-desc" style="padding:12px 0;">Belum ada masukan masuk. Saat pelanggan memberi bintang 1–3 dan mengisi form saran, pesannya akan muncul di sini.</p>
+    <?php else: ?>
+        <div style="display:flex;flex-direction:column;gap:12px;">
+            <?php foreach ($feedbacks as $fb):
+                $fbUnread = (int) $fb['is_read'] === 0;
+                $fbContact = trim((string) ($fb['customer_contact'] ?? ''));
+                $replyHref = '';
+                $replyLabel = '';
+                if ($fbContact !== '') {
+                    if (filter_var($fbContact, FILTER_VALIDATE_EMAIL)) {
+                        $replyHref = 'mailto:' . $fbContact . '?subject=' . rawurlencode('Tindak Lanjut Masukan — ' . ($card['business_name'] ?: $code));
+                        $replyLabel = 'Balas Email';
+                    } else {
+                        $normContactWa = \App\Core\Security::normalizeWa($fbContact);
+                        if (preg_match('/^[0-9]{9,15}$/', $normContactWa)) {
+                            $replyHref = 'https://wa.me/' . $normContactWa . '?text=' . rawurlencode('Halo ' . ($fb['customer_name'] ?: 'Kak') . ', terima kasih atas masukannya untuk ' . ($card['business_name'] ?: $code) . '. ');
+                            $replyLabel = 'Balas WA';
+                        }
+                    }
+                }
+            ?>
+                <div style="border:1px solid <?= $fbUnread ? '#f5b93a' : 'var(--border)' ?>;background:<?= $fbUnread ? '#fffdf5' : 'var(--surface-alt)' ?>;border-radius:12px;padding:14px;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                            <span style="color:#f59e0b;font-weight:700;letter-spacing:1px;"><?= str_repeat('★', (int) $fb['rating']) ?><span style="color:#cbd5e1;"><?= str_repeat('★', max(0, 5 - (int) $fb['rating'])) ?></span></span>
+                            <strong><?= e((string) ($fb['customer_name'] ?: 'Anonim')) ?></strong>
+                            <?php if ($fbUnread): ?>
+                                <span class="badge badge-suspended">Baru</span>
+                            <?php endif; ?>
+                        </div>
+                        <span style="font-size:12px;color:var(--text-subtle);"><?= e(date('d/m/Y H:i', strtotime((string) $fb['created_at']))) ?></span>
+                    </div>
+                    <p style="margin:6px 0 10px;font-size:14px;line-height:1.5;white-space:pre-wrap;"><?= e((string) $fb['message']) ?></p>
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                        <span style="font-size:12.5px;color:var(--text-subtle);">
+                            <?= $fbContact !== '' ? 'Kontak: <strong>' . e($fbContact) . '</strong>' : 'Tanpa kontak balik' ?>
+                        </span>
+                        <div class="btn-group">
+                            <?php if ($replyHref !== ''): ?>
+                                <a class="btn btn-primary btn-sm" href="<?= e($replyHref) ?>" target="_blank" rel="noopener noreferrer"><?= e($replyLabel) ?></a>
+                            <?php endif; ?>
+                            <?php if ($fbUnread): ?>
+                                <form method="post" action="<?= e(url('/manage/feedback/read')) ?>">
+                                    <?= csrf_field() ?>
+                                    <input type="hidden" name="feedback_id" value="<?= (int) $fb['id'] ?>">
+                                    <button type="submit" class="btn btn-secondary btn-sm">Tandai Dibaca</button>
+                                </form>
+                            <?php endif; ?>
+                            <form method="post" action="<?= e(url('/manage/feedback/delete')) ?>" data-confirm="Hapus masukan ini?">
+                                <?= csrf_field() ?>
+                                <input type="hidden" name="feedback_id" value="<?= (int) $fb['id'] ?>">
+                                <button type="submit" class="btn btn-danger btn-sm">Hapus</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        </div>
+    <?php endif; ?>
+</div>
+
 <div class="card">
     <h2 class="card-title" style="margin-bottom:6px;">Pengaturan Mode, Mini Hub &amp; WiFi</h2>
     <p class="card-desc" style="margin-bottom:14px;">Pilih <strong>Direct Redirect</strong> agar pelanggan langsung ke Google Review, atau <strong>Mini Hub</strong> untuk menampilkan menu, medsos &amp; WiFi.</p>
@@ -96,6 +178,16 @@ foreach ($dailySeries as $d) {
             <div class="form-group">
                 <label class="form-label" for="wifi_password">Password WiFi (Opsional)</label>
                 <input class="form-control" type="text" id="wifi_password" name="wifi_password" value="<?= e((string) ($card['wifi_password'] ?? '')) ?>" maxlength="120">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="owner_wa">WhatsApp Pemilik (Opsional)</label>
+                <input class="form-control mono" type="tel" id="owner_wa" name="owner_wa" value="<?= e((string) ($card['owner_wa'] ?? '')) ?>" maxlength="24" placeholder="081234567890">
+                <span class="form-help">Untuk tombol kirim masukan langsung via WA di Mini Hub.</span>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="owner_email">Email Pemilik (Opsional)</label>
+                <input class="form-control" type="email" id="owner_email" name="owner_email" value="<?= e((string) ($card['owner_email'] ?? '')) ?>" maxlength="150" placeholder="owner@toko.com">
+                <span class="form-help">Untuk tombol kirim masukan langsung via Email di Mini Hub.</span>
             </div>
             <div class="form-group full">
                 <label class="form-label" for="target_url">Link Google Review</label>
