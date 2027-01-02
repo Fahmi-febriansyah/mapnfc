@@ -76,11 +76,13 @@ html, body {
 /* ---- 1. Hero Store Card (Universal, Dynamic) ---- */
 .hero-card {
   position: relative;
+  display: flex;
+  flex-direction: column;
   background: var(--hero-bg);
   color: var(--hero-ink);
   border-radius: var(--radius-hero);
   padding: 20px 20px 22px;
-  min-height: 176px;
+  min-height: 200px;
   overflow: hidden;
   box-shadow: 0 16px 36px -22px rgba(19, 52, 42, 0.55);
 }
@@ -95,15 +97,21 @@ html, body {
   height: 184px;
   pointer-events: none;
   opacity: 0.9;
+  z-index: 0;
 }
 
 .hero-inner {
   position: relative;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
   min-width: 0;
 }
 
 .hero-top {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -150,23 +158,23 @@ html, body {
 }
 
 .hero-body {
-  position: relative;
+  position: static;
   min-width: 0;
 }
 
 .hero-copy {
   position: relative;
-  z-index: 1;
-  max-width: 82%;
+  z-index: 2;
+  max-width: 100%;
   padding-bottom: 4px;
 }
 
 .hero-mascot {
   position: absolute;
-  right: -12px;
-  bottom: -24px;
-  z-index: 2;
-  width: 140px;
+  right: -28px;
+  bottom: -58px;
+  z-index: 0;
+  width: 196px;
   pointer-events: none;
   user-select: none;
 }
@@ -175,7 +183,8 @@ html, body {
   display: block;
   width: 100%;
   height: auto;
-  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.34));
+  opacity: 0.88;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.28));
 }
 
 .hero-title {
@@ -188,6 +197,7 @@ html, body {
   max-width: 100%;
   overflow-wrap: anywhere;
   word-break: break-word;
+  text-shadow: 0 2px 10px rgba(19, 52, 42, 0.85), 0 1px 2px rgba(19, 52, 42, 0.95);
 }
 .hero-title .hero-dot {
   color: var(--lime);
@@ -207,6 +217,7 @@ html, body {
   line-height: 1.44;
   color: var(--hero-muted);
   min-width: 0;
+  text-shadow: 0 1px 6px rgba(19, 52, 42, 0.95), 0 1px 2px rgba(19, 52, 42, 0.9);
 }
 .hero-meta-row span {
   min-width: 0;
@@ -672,9 +683,9 @@ html, body {
     padding: 16px 15px;
   }
   .hero-mascot {
-    width: 122px;
-    right: -12px;
-    bottom: -18px;
+    width: 170px;
+    right: -24px;
+    bottom: -46px;
   }
   .review-cta {
     gap: 9px;
